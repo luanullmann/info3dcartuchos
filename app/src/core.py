@@ -144,6 +144,9 @@ EQUIVALENTES = {
     "L3110": "L3150",
     # L375 é a versão brasileira da ET-2500 (mesma placa, chave "Gerbera*").
     "L375": "ET-2500",
+    # L4260 / L4266 são a versão brasileira da ET-2850 (mesma placa, chave "Arantifo").
+    "L4260": "ET-2850",
+    "L4266": "ET-2850",
 }
 _cache_embutidos: Optional[dict] = None
 

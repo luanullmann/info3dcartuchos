@@ -915,6 +915,21 @@ class EpsonPrinter:
             "wifi_mac_address": range(1920, 1926),
             "alias": ["XP-2205"],
         },
+        "ET-2850": {
+            # dados do reinkpy (epson.toml), confirmados no issue #26 do epson_print_conf.
+            # No Brasil a mesma impressora é a L4260 (e L4266). Pelo Wi-Fi o firmware novo
+            # bloqueia a EEPROM: use o cabo USB.
+            "alias": ["ET-2851", "ET-2853", "ET-2855", "ET-2856"],
+            "read_key": [74, 54],
+            "write_key": b'Arantifo',
+            "main_waste": {"oids": [48, 49, 47], "divider": 109.13},
+            "borderless_waste": {"oids": [50, 51, 47], "divider": 16.31},
+            "raw_waste_reset": {
+                48: 0, 49: 0, 47: 0, 52: 0, 53: 0, 54: 94, 50: 0, 51: 0, 55: 94,
+                28: 0, 252: 0, 253: 0, 254: 0, 255: 94,
+            },
+            "serial_number": range(1604, 1614),
+        },
         "ET-2500": {
             "read_key": [68, 1],
             "write_key": b"Gerbera*",
