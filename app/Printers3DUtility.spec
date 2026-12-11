@@ -12,7 +12,7 @@ ocultos = [
 a = Analysis(
     ["src/printers3d.py"],
     pathex=["src"],
-    datas=collect_data_files("sv_ttk") + [("src/img/*.png", "img"), ("src/img/icone.ico", "img"), ("src/img/testes/*.png", "img/testes"), ("src/modelos_extra.json", "."), ("src/diagnosticos.json", ".")],
+    datas=collect_data_files("sv_ttk") + [("src/img/*.png", "img"), ("src/img/icone.ico", "img"), ("src/img/testes/*.png", "img/testes"), ("src/modelos_extra.json", "."), ("src/diagnosticos.json", "."), ("src/limpezas.json", ".")],
     hiddenimports=ocultos,
     excludes=["black", "blib2to3", "yaml", "pyprintlpr", "epson_escp2"],
 )

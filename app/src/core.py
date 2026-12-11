@@ -609,3 +609,65 @@ def salvar_ajuste(chave: str, valor) -> None:
             json.dump(dados, f, ensure_ascii=False, indent=2)
     except OSError:
         pass
+
+
+# --------------------------------------------------------------------------
+# Limpeza de fábrica e Ink charge (comando de manutenção da própria Epson)
+# --------------------------------------------------------------------------
+# Mesmo canal do reset (EPSON-CTRL "||", com a chave de leitura do modelo):
+# ação 0x84 + 1 byte com o nível. Os bytes de cada modelo vêm de limpezas.json
+# (base do Epson Waste Reset, Apache-2.0). Não precisa do driver instalado.
+NOMES_NIVEL = {"gentle": "Suave", "normal": "Normal", "medium": "Média", "strong": "Forte"}
+_limpezas_cache: Optional[dict] = None
+
+
+def _tabela_limpezas() -> dict:
+    global _limpezas_cache
+    if _limpezas_cache is None:
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        try:
+            with open(os.path.join(base, "limpezas.json"), encoding="utf-8") as f:
+                _limpezas_cache = json.load(f).get("modelos", {})
+        except (OSError, ValueError):
+            _limpezas_cache = {}
+    return _limpezas_cache
+
+
+def niveis_limpeza(modelo: Optional[str]) -> Optional[dict]:
+    """{'clean': {'gentle': 1, ...}, 'charge': 4 ou None} do modelo, ou None."""
+    if not modelo:
+        return None
+    tab = _tabela_limpezas()
+    m = modelo.upper().strip()
+    for nome in (m, EQUIVALENTES.get(modelo, ""), EQUIVALENTES.get(m, "")):
+        if nome and nome.upper() in tab:
+            return tab[nome.upper()]
+    return None
+
+
+def limpeza_fabrica(imp, nivel: int) -> str:
+    """Manda o comando de limpeza/carga da própria Epson (ação 0x84)."""
+    rk = (getattr(imp, "parm", None) or {}).get("read_key")
+    if not rk:
+        raise RuntimeError("Esse modelo não tem a chave de leitura no banco; "
+                           "sem ela a impressora não aceita o comando.")
+    acao = 0x84
+    oid = imp.epctrl_snmp_oid("||", [rk[0], rk[1], acao, ~acao & 0xFF,
+                                     ((acao >> 1) & 0x7F) | ((acao << 7) & 0x80), int(nivel)])
+    resp = imp.fetch_oid_values(oid, label="limpeza_fabrica")
+    txt = ""
+    for _tipo, val in resp or []:
+        if isinstance(val, (bytes, bytearray)):
+            txt += val.decode("latin-1", "replace")
+        elif isinstance(val, str):
+            txt += val
+    if ":84:OK" in txt:
+        return "OK"
+    if ":84:NA" in txt:
+        raise RuntimeError("A impressora recusou esse nível de limpeza (resposta NA). "
+                           "Use outro nível ou a limpeza pelo driver.")
+    if ":84:" in txt:
+        raise RuntimeError(f"A impressora recusou o comando ({txt.strip()}). "
+                           "Confira o modelo escolhido.")
+    # Sem resposta clara: algumas impressoras executam mesmo assim.
+    return "SEM_RESPOSTA"

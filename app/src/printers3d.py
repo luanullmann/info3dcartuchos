@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.11"
+VERSAO = "3.12"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",
@@ -361,6 +361,8 @@ class App(tk.Tk):
         self._atualiza_suporte()
 
     def _atualiza_suporte(self):
+        if hasattr(self, "cb_nivel"):
+            self._atualiza_niveis()
         m = self.modelo.get().strip()
         if not m:
             self.lb_suporte.configure(text="Escolha ou detecte o modelo.", foreground=COR["cinza"])
@@ -462,6 +464,26 @@ class App(tk.Tk):
                   wraplength=300, foreground=COR["cinza"], font=("Segoe UI", 8),
                   justify="left").grid(row=linha, column=2, sticky="w", padx=6)
 
+        lf = ttk.LabelFrame(esq, text=" Limpeza de fábrica e Ink charge (sem driver, igual ao WIC) ", padding=10)
+        lf.pack(fill="x", pady=(10, 0))
+        ttk.Label(lf, wraplength=470, justify="left", foreground=COR["cinza"],
+                  text="Usa o comando de manutenção da própria Epson, pelo mesmo cabo/IP do reset. "
+                       "Escolha o modelo certo em cima antes.").grid(row=0, column=0, columnspan=3, sticky="w")
+        self.nivel_fab = tk.StringVar()
+        self.cb_nivel = ttk.Combobox(lf, textvariable=self.nivel_fab, width=16, state="readonly")
+        self.cb_nivel.grid(row=1, column=0, sticky="w", pady=6)
+        b = ttk.Button(lf, text="Limpeza de fábrica", command=self.limpeza_fabrica)
+        b.grid(row=1, column=1, sticky="w", padx=6)
+        self.botoes.append(b)
+        b = ttk.Button(lf, text="Ink charge (carga de tinta)", command=self.ink_charge)
+        b.grid(row=1, column=2, sticky="w")
+        self.botoes.append(b)
+        self.lb_nivel = ttk.Label(lf, text="", wraplength=470, foreground=COR["cinza"],
+                                  font=("Segoe UI", 8), justify="left")
+        self.lb_nivel.grid(row=2, column=0, columnspan=3, sticky="w")
+        self.cb_nivel.bind("<Button-1>", lambda _e: self._atualiza_niveis())
+        self.after(500, self._atualiza_niveis)
+
         fw = ttk.LabelFrame(esq, text=" Firmware ", padding=10)
         fw.pack(fill="x", pady=10)
         b = ttk.Button(fw, text="Ler firmware, cabeçote e contadores", command=self.ler_firmware)
@@ -515,6 +537,74 @@ class App(tk.Tk):
         self.executar(r["nome"], lambda: manutencao.executar(chave, **dest),
                       lambda via: self.escreve(f"✔ {r['nome']} enviado por {via}. "
                                                "Aguarde a impressora parar antes de outro comando."))
+
+    def _atualiza_niveis(self):
+        n = core.niveis_limpeza(self.modelo.get().strip())
+        if not n or not n.get("clean"):
+            self.cb_nivel.configure(values=[])
+            self.nivel_fab.set("")
+            self.lb_nivel.configure(text="Níveis de fábrica não conhecidos para esse modelo. Use CL1/CL2 ou o driver.")
+            return n
+        ordem = ["gentle", "normal", "medium", "strong"]
+        vals = [core.NOMES_NIVEL[k] for k in ordem if k in n["clean"]]
+        self.cb_nivel.configure(values=vals)
+        if self.nivel_fab.get() not in vals:
+            self.nivel_fab.set("Normal" if "Normal" in vals else vals[0])
+        carga = ("Ink charge confirmado para esse modelo." if n.get("charge") is not None else
+                 "Ink charge: o byte desse modelo ainda não é confirmado; o botão oferece a limpeza Forte de fábrica, a mais pesada conhecida.")
+        self.lb_nivel.configure(text="Níveis: " + ", ".join(vals) + ". " + carga)
+        return n
+
+    def _rodar_fabrica(self, titulo, byte):
+        p = self._parametros()
+        if not p:
+            return
+        con, ip, modelo = p
+
+        def fim(r):
+            if r == "OK":
+                self.escreve(f"✔ {titulo}: a impressora aceitou e começou. Espere ela parar (luz para de piscar) antes de outro comando.")
+            else:
+                self.escreve(f"• {titulo}: comando enviado, a impressora não confirmou. Veja se ela começou a limpar.")
+        self.executar(titulo, lambda: self._com_impressora(lambda imp: core.limpeza_fabrica(imp, byte), modelo, con, ip), fim)
+
+    def limpeza_fabrica(self):
+        n = self._atualiza_niveis()
+        if not n or not n.get("clean") or not self.nivel_fab.get():
+            messagebox.showinfo("Limpeza de fábrica", "Esse modelo não tem níveis de fábrica conhecidos. Use CL1/CL2.")
+            return
+        inv = {v: k for k, v in core.NOMES_NIVEL.items()}
+        nivel = self.nivel_fab.get()
+        byte = n["clean"][inv[nivel]]
+        if nivel == "Forte" and not messagebox.askyesno(
+                "Limpeza forte", "A limpeza Forte gasta bastante tinta e enche a almofada.\nContinuar?"):
+            return
+        self._rodar_fabrica(f"Limpeza de fábrica ({nivel})", byte)
+
+    def ink_charge(self):
+        n = self._atualiza_niveis()
+        if not n:
+            messagebox.showinfo("Ink charge", "Esse modelo não tem os comandos de fábrica no banco. "
+                                "Use a 'Carga de tinta' pelo driver Epson.")
+            return
+        aviso = ("⚠ Gasta MUITA tinta e enche bastante a almofada. Antes:\n"
+                 "• tanques acima da metade;\n• almofada/coletor com espaço (leia os contadores);\n"
+                 "• impressora ligada e parada, sem papel atolado.\n\n")
+        if n.get("charge") is not None:
+            if messagebox.askyesno("Ink charge", aviso + "Fazer o Ink charge agora?"):
+                self._rodar_fabrica("Ink charge (carga de tinta)", n["charge"])
+            return
+        forte = (n.get("clean") or {}).get("strong")
+        if forte is None:
+            messagebox.showinfo("Ink charge", "O Ink charge desse modelo ainda não é conhecido. "
+                                "Use a 'Carga de tinta' pelo driver Epson.")
+            return
+        if messagebox.askyesno(
+                "Ink charge",
+                "O byte exato do Ink charge desse modelo ainda não foi confirmado (o WIC não divulga). "
+                "O mais pesado que é conhecido é a limpeza Forte de fábrica, que nessa família é o nível "
+                f"máximo ({forte}).\n\n" + aviso + "Fazer a limpeza Forte de fábrica agora?"):
+            self._rodar_fabrica("Limpeza Forte de fábrica (no lugar do Ink charge)", forte)
 
     def carga_tinta_driver(self):
         if self.conexao.get() != core.USB or not self.imp_nome_m.get().strip():
