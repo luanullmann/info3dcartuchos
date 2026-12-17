@@ -268,19 +268,80 @@ def modelo_do_texto(texto: Optional[str]) -> Optional[str]:
     return None
 
 
-def modelo_pelo_windows() -> Optional[str]:
-    """Pega o modelo da impressora Epson conectada na lista do Windows (sem mexer no USB)."""
+def modelo_digitado(texto: Optional[str]) -> Optional[str]:
+    """Aceita o modelo do jeito que o técnico digita: '3210', 'l3210',
+    'Epson L3210 Series' -> 'L3210'. Se não reconhecer, devolve o texto limpo."""
+    t = (texto or "").strip()
+    if not t:
+        return None
+    conhecidos = {m.upper(): m for m in lista_modelos()}
+    u = t.upper()
+    if u in conhecidos:
+        return conhecidos[u]
+    m = modelo_do_texto(u)
+    if m:
+        return m
+    if re.fullmatch(r"\d{3,4}", u):
+        # só o número: a linha L (tanque de tinta) é a mais comum na loja
+        if "L" + u in conhecidos:
+            return conhecidos["L" + u]
+        cands = [v for k, v in conhecidos.items() if re.fullmatch(r"[A-Z]{1,3}-?" + u, k)]
+        if len(cands) == 1:
+            return cands[0]
+    return t
+
+
+def nomes_epson_plugadas() -> list[str]:
+    """Nome dos aparelhos Epson ligados no USB AGORA, pelo Gerenciador de
+    Dispositivos do Windows (ex.: 'EPSON L3210 Series').
+
+    Não usa a lista de impressoras do Windows: nela ficam as filas de toda
+    impressora que já passou pela bancada (uma L4160 de ontem continua lá e o
+    Windows nem sempre a marca como offline)."""
+    if sys.platform != "win32":
+        return []
     try:
         import impressao
-        lista, _padrao = impressao.listar_impressoras()
-        desconectadas = getattr(impressao, "DESCONECTADAS", set())
-        ligadas = [n for n in lista if n not in desconectadas and "EPSON" in n.upper()]
-        for nome in (ligadas or [n for n in lista if "EPSON" in n.upper()]):
-            m = modelo_do_texto(nome)
-            if m:
-                return m
+        saida = impressao._powershell(
+            "[Console]::OutputEncoding=[Text.Encoding]::UTF8\n"
+            "try {\n"
+            "  $d = Get-PnpDevice -PresentOnly -ErrorAction Stop\n"
+            "  foreach ($i in $d) { Write-Output ('DEV|' + $i.InstanceId + '|' + $i.FriendlyName) }\n"
+            "} catch {\n"
+            "  foreach ($i in Get-CimInstance Win32_PnPEntity) {\n"
+            "    Write-Output ('DEV|' + $i.PNPDeviceID + '|' + $i.Name) }\n"
+            "}\n", timeout=30)
     except Exception as exc:  # noqa: BLE001
-        log.debug("modelo pelo Windows: %s", exc)
+        log.debug("dispositivos USB do Windows: %s", exc)
+        return []
+    nomes = []
+    for linha in saida.splitlines():
+        partes = linha.strip().split("|", 2)
+        if len(partes) != 3 or partes[0] != "DEV":
+            continue
+        inst, nome = partes[1].upper(), partes[2]
+        # só o que está pendurado no USB (USB\VID_04B8..., USBPRINT\EPSON...);
+        # filas de impressão (SWD\PRINTENUM) ficam de fora
+        if not (inst.startswith("USB\\") or inst.startswith("USBPRINT\\")):
+            continue
+        if "EPSON" in nome.upper() or "VID_04B8" in inst:
+            nomes.append(nome)
+    return nomes
+
+
+def modelo_pelo_windows() -> Optional[str]:
+    """Modelo da Epson plugada no USB, pelo nome do aparelho no Windows.
+    Só responde se houver exatamente um modelo plugado; na dúvida devolve
+    None e o programa pede para escolher na lista."""
+    modelos = []
+    for nome in nomes_epson_plugadas():
+        m = modelo_do_texto(nome)
+        if m and m not in modelos:
+            modelos.append(m)
+    if len(modelos) == 1:
+        return modelos[0]
+    if modelos:
+        log.info("Mais de uma Epson no USB (%s): escolha na lista.", ", ".join(modelos))
     return None
 
 
@@ -289,22 +350,25 @@ def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
     imp = criar_impressora(None, conexao, ip)
     try:
         nome = None
-        try:
-            di = imp.get_device_identification()
-            if di and di.get("Model"):
-                nome = di["Model"][0]
-        except Exception as exc:  # noqa: BLE001
-            log.debug("di falhou: %s", exc)
+        for _tentativa in range(2 if conexao == USB else 1):
+            try:
+                di = imp.get_device_identification()
+                if di and di.get("Model"):
+                    nome = di["Model"][0]
+                    break
+            except Exception as exc:  # noqa: BLE001
+                log.debug("di falhou: %s", exc)
         if not nome and conexao == WIFI:
             try:
                 nome = imp.get_snmp_info("Model").get("Model")
             except Exception as exc:  # noqa: BLE001
                 log.debug("snmp Model falhou: %s", exc)
         if nome:
-            return normaliza_nome_modelo(nome)
+            log.info("A impressora se identificou como %r", nome)
+            return modelo_do_texto(nome) or normaliza_nome_modelo(nome)
     finally:
         fechar(imp)
-    # di não respondeu (comum em EcoTank no USB): tenta pelo nome no Windows
+    # di não respondeu (comum em EcoTank no USB): tenta pelo aparelho plugado no Windows
     if conexao == USB:
         return modelo_pelo_windows()
     return None
