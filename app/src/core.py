@@ -345,19 +345,32 @@ def modelo_pelo_windows() -> Optional[str]:
     return None
 
 
+# Último erro de comunicação pelo USB (para mostrar ao técnico).
+ultimo_erro: dict = {"usb": None}
+
+
+def _respondeu_usb() -> bool:
+    return ultimo_erro.get("respondeu", False)
+
+
 def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
     """Pergunta à impressora qual é o modelo."""
+    if conexao == USB:
+        ultimo_erro.update(usb=None, respondeu=False)
     imp = criar_impressora(None, conexao, ip)
     try:
         nome = None
         for _tentativa in range(2 if conexao == USB else 1):
             try:
                 di = imp.get_device_identification()
+                if di:
+                    ultimo_erro["respondeu"] = True
                 if di and di.get("Model"):
                     nome = di["Model"][0]
                     break
             except Exception as exc:  # noqa: BLE001
                 log.debug("di falhou: %s", exc)
+                ultimo_erro["usb"] = str(exc).splitlines()[0] if str(exc) else repr(exc)
         if not nome and conexao == WIFI:
             try:
                 nome = imp.get_snmp_info("Model").get("Model")
@@ -422,12 +435,26 @@ def auto_detectar(progresso: Optional[Callable[[str], None]] = None) -> Optional
     # Vai direto perguntar o modelo pelo USB (igual ao Detectar antigo). NÃO
     # enumeramos antes: a enumeração do USB segura a porta e deixa a impressora
     # "ocupada", quebrando a leitura logo em seguida.
+    modelo, erro = None, None
     try:
-        modelo = detectar_modelo(USB)  # levanta erro se não houver impressora no USB
-        return {"conexao": USB, "modelo": modelo, "ip": None,
-                "nome": f"Epson {modelo or ''} no USB".replace("  ", " "), "outras": []}
+        modelo = detectar_modelo(USB)
     except Exception as exc:  # noqa: BLE001
-        log.debug("nada no USB (ou falha ao abrir): %s", exc)
+        erro = str(exc) or repr(exc)
+        log.info("USB: não consegui abrir a impressora: %s", erro)
+    erro = erro or ultimo_erro.get("usb")
+    plugadas = nomes_epson_plugadas()
+    if not modelo and plugadas:
+        modelo = modelo_pelo_windows()
+    if erro:
+        log.info("USB: a impressora não respondeu (%s)", erro)
+    if plugadas:
+        log.info("Windows vê no USB: %s", ", ".join(dict.fromkeys(plugadas)))
+    # Achou se a impressora respondeu pelo USB OU se o Windows vê uma Epson plugada
+    # (assim a impressora não some só porque outro programa está segurando a USB).
+    if modelo or plugadas or not erro:
+        return {"conexao": USB, "modelo": modelo, "ip": None,
+                "nome": f"Epson {modelo or ''} no USB".replace("  ", " "), "outras": [],
+                "sem_resposta": bool(erro) and not _respondeu_usb()}
 
     prog("Nenhuma no USB. Procurando na rede (até ~30 s)...")
     try:

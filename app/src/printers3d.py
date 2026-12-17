@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.13"
+VERSAO = "3.14"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",
@@ -1204,7 +1204,17 @@ class App(tk.Tk):
             via = "cabo USB" if r["conexao"] == core.USB else f"rede ({r['ip']})"
             self.escreve(f"✔ Encontrada: {r.get('modelo') or 'modelo não informado'} pelo {via}")
             self.status.set(f"Encontrada: {r.get('modelo') or 'Epson'} pelo {via}")
-            if r.get("modelo"):
+            if r.get("sem_resposta"):
+                aviso = (f"O Windows mostra a {r.get('modelo') or 'Epson'} no USB, mas ela não respondeu "
+                         "ao programa.\n"
+                         "• Feche o WIC Reset e qualquer programa da Epson (eles prendem a USB).\n"
+                         "• Troque a porta USB (de preferência traseira, sem hub) ou o cabo.\n"
+                         "• Desligue e ligue a impressora e clique em 'Ler contadores'.")
+                self.lb_info.configure(text=aviso)
+                self.escreve("⚠ " + aviso)
+                if not silencioso:
+                    messagebox.showwarning("Detectar", aviso)
+            elif r.get("modelo"):
                 self.lb_info.configure(text=f"{r['modelo']} encontrada. Clique em 'Ler contadores'.")
             else:
                 aviso = ("Impressora encontrada pelo USB, mas ela não informou o modelo.\n"
@@ -1220,6 +1230,8 @@ class App(tk.Tk):
         def fim(r):
             if not r:
                 self.escreve("Nenhuma impressora Epson encontrada no USB nem na rede.")
+                if core.ultimo_erro.get("usb"):
+                    self.escreve(f"  USB: {core.ultimo_erro['usb']}")
                 self.status.set("Nenhuma impressora encontrada. Ligue o cabo USB ou ponha o PC na mesma rede.")
                 if not silencioso:
                     messagebox.showinfo("Detectar", "Nenhuma impressora Epson encontrada.\n\n"
