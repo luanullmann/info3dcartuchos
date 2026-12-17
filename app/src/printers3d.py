@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.12"
+VERSAO = "3.13"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",
@@ -343,6 +343,8 @@ class App(tk.Tk):
         self.cb_modelo.grid(row=0, column=0, sticky="w")
         self.cb_modelo.bind("<<ComboboxSelected>>", lambda e: self._atualiza_suporte())
         self.cb_modelo.bind("<KeyRelease>", self._filtra_modelos)
+        self.cb_modelo.bind("<FocusOut>", self._confirma_modelo)
+        self.cb_modelo.bind("<Return>", self._confirma_modelo)
         b = ttk.Button(c2, text="🔍 Detectar automático", style="Accent.TButton", command=self.auto_detectar)
         b.grid(row=0, column=1, padx=8)
         self.botoes.append(b)
@@ -360,10 +362,17 @@ class App(tk.Tk):
         self.cb_modelo["values"] = [m for m in self.modelos if t in m.upper()] or self.modelos
         self._atualiza_suporte()
 
+    def _confirma_modelo(self, _e=None):
+        """Ao sair do campo, troca o que foi digitado pelo nome do banco."""
+        m = core.modelo_digitado(self.modelo.get())
+        if m and m != self.modelo.get():
+            self.modelo.set(m)
+        self._atualiza_suporte()
+
     def _atualiza_suporte(self):
         if hasattr(self, "cb_nivel"):
             self._atualiza_niveis()
-        m = self.modelo.get().strip()
+        m = core.modelo_digitado(self.modelo.get())
         if not m:
             self.lb_suporte.configure(text="Escolha ou detecte o modelo.", foreground=COR["cinza"])
         elif m in core.EQUIVALENTES:
@@ -1110,7 +1119,11 @@ class App(tk.Tk):
     def _parametros(self, precisa_modelo=True):
         con = self.conexao.get()
         ip = self.ip.get().strip()
-        modelo = self.modelo.get().strip() or None
+        modelo = core.modelo_digitado(self.modelo.get())
+        if modelo and modelo != self.modelo.get().strip():
+            # '3210' / 'l3210' digitado à mão vira o nome do banco ('L3210')
+            self.modelo.set(modelo)
+            self._atualiza_suporte()
         if con == core.WIFI and not ip:
             messagebox.showwarning("Falta o IP", "Informe o IP ou use 'Procurar na rede'.")
             return None
