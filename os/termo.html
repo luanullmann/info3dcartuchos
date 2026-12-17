@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Termo de garantia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css?v=1797517954">
+<style>
+@page{size:A4;margin:0}
+body{background:#E9ECF2}
+.barra{position:sticky;top:0;z-index:2;background:var(--marinho);color:#fff;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.barra b{font-size:15px}.barra .acoes{display:flex;gap:8px;flex-wrap:wrap}
+.termo-wrap{border-radius:0;padding:12px 8px}
+@media print{.barra{display:none}body{background:#fff}}
+</style>
+<script src="config.js?v=1797517954"></script>
+</head>
+<body>
+<div id="raiz"><p class="vazio">Carregando…</p></div>
+<script type="module">
+import { criarBanco } from "./dados.js?v=1797517954";
+import { termoHTML, gerarPDF, baixar, compartilharPDF, podeCompartilharArquivo, nomeArquivo, ajustarNaTela } from "./termo.js?v=1797517954";
+const raiz = document.getElementById("raiz");
+const token = new URLSearchParams(location.search).get("t") || "";
+const banco = await criarBanco();
+let os;
+try { os = token && await banco.osPublica(token); } catch { os = null; }
+if (!os || !["conserto", "pronta", "entregue"].includes(os.status)) {
+  raiz.innerHTML = `<div class="vazio">${os ? "O termo de garantia fica disponível depois do conserto." : "Link inválido ou expirado. Fale com a loja."}</div>`;
+} else {
+  const d = { ...os, loja: { nome: os.loja_nome, cnpj: os.loja_cnpj, endereco: os.loja_endereco, whatsapp: os.loja_whatsapp, logo: os.loja_logo } };
+  document.title = `Termo de garantia · OS ${os.numero}`;
+  raiz.innerHTML = `
+    <div class="barra"><b>Termo de garantia · OS nº ${os.numero}</b>
+      <div class="acoes">
+        <button class="bt prim peq" type="button" id="pdf">Baixar PDF</button>
+        ${podeCompartilharArquivo() ? `<button class="bt peq" type="button" id="share">Compartilhar</button>` : ""}
+        <button class="bt peq" type="button" id="imp">Imprimir</button>
+      </div></div>
+    <div class="termo-wrap" id="tw">${termoHTML(d)}</div>`;
+  const tw = document.getElementById("tw");
+  ajustarNaTela(tw);
+  addEventListener("resize", () => ajustarNaTela(tw));
+  const comPDF = async (bt, fazer) => {
+    const txt = bt.textContent;
+    bt.disabled = true; bt.textContent = "Gerando…";
+    try { await fazer(await gerarPDF(d)); }
+    catch (e) { alert("Não consegui gerar o PDF: " + e.message); }
+    finally { bt.disabled = false; bt.textContent = txt; }
+  };
+  document.getElementById("pdf").addEventListener("click", (e) => comPDF(e.currentTarget, (b) => baixar(b, nomeArquivo(d))));
+  document.getElementById("share")?.addEventListener("click", (e) => comPDF(e.currentTarget, async (b) => {
+    if (!(await compartilharPDF(b, nomeArquivo(d), document.title))) baixar(b, nomeArquivo(d));
+  }));
+  document.getElementById("imp").addEventListener("click", () => print());
+}
+</script>
+</body>
+</html>
