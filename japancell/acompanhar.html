@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Acompanhe seu conserto</title>
+<style>
+:root{--red:#d7263d;--ink:#1d1d24;--mut:#6b6b78;--line:#e4e4ea;--ok:#1f9d55;--warn:#c27c00}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#f4f4f6}
+header{background:#141418;color:#fff;padding:18px 16px}
+header .in{max-width:560px;margin:0 auto;display:flex;gap:12px;align-items:center}
+.flag{width:42px;height:30px;background:#fff;border-radius:5px;display:grid;place-items:center;flex:none}
+.flag i{width:16px;height:16px;border-radius:50%;background:var(--red)}
+header b{display:block;font-size:17px}header small{color:#bbb}
+main{max-width:560px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 4px}
+.mut{color:var(--mut)}
+.status{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;background:#fff3da;color:var(--warn);margin:8px 0}
+.status.g{background:#e3f5ea;color:var(--ok)}.status.r{background:#fde8eb;color:var(--red)}
+ol{list-style:none;padding:0;margin:8px 0 0}
+ol li{display:flex;gap:12px;align-items:flex-start;padding:6px 0;color:var(--mut)}
+ol li .p{width:14px;height:14px;border-radius:50%;border:2px solid #ccc;flex:none;margin-top:5px}
+ol li.feito{color:var(--ink)}ol li.feito .p{background:var(--ok);border-color:var(--ok)}
+ol li.atual{color:var(--ink);font-weight:700}ol li.atual .p{background:var(--red);border-color:var(--red)}
+table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid var(--line)}td.r{text-align:right;white-space:nowrap}
+.tot{font-size:22px;font-weight:800;text-align:right;margin-top:8px}
+.btns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+button{font:inherit;border-radius:10px;padding:12px 18px;border:1px solid var(--line);background:#fff;cursor:pointer;flex:1;min-height:48px}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700}
+button:disabled{opacity:.5}
+a{color:var(--red)}
+.hist{font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="in"><div class="flag"><i></i></div><div><b id="loja">Acompanhe seu conserto</b><small id="lojasub"></small></div></div></header>
+<main id="app"><div class="card"><p class="mut">Carregando…</p></div></main>
+<script>window.JC_CONFIG={supabaseUrl:"https://bygepjyfvaxaqegmiupk.supabase.co",supabaseKey:"sb_publishable_FKRkdOA4oprI3XqKZ1mNlg_IJfBRsOr"};</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script>
+{
+const ETAPAS = ['Recebido', 'Em análise', 'Aguardando aprovação', 'Aguardando peça', 'Em reparo', 'Pronto', 'Entregue'];
+const TXT = { 'Recebido': 'Recebemos seu aparelho', 'Em análise': 'Em análise pelo técnico', 'Aguardando aprovação': 'Orçamento aguardando sua resposta', 'Aguardando peça': 'Aguardando a peça chegar', 'Em reparo': 'Em conserto', 'Pronto': 'Pronto para retirada!', 'Entregue': 'Entregue', 'Sem conserto': 'Sem conserto' };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const fd = s => { if (!s) return ''; const d = new Date(String(s).length === 10 ? s + 'T12:00:00' : s); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR'); };
+const fdt = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+const app = document.getElementById('app');
+const token = new URLSearchParams(location.search).get('t') || '';
+const CFG = window.JC_CONFIG || {};
+let sb = null;
+
+function erro(m) { app.innerHTML = `<div class="card"><h1>Não encontramos esta OS</h1><p class="mut">${esc(m)}</p></div>`; }
+
+function desenhar(o) {
+  const L = o.loja || {};
+  if (L.empresa) { document.getElementById('loja').textContent = L.empresa; document.title = 'OS #' + o.num + ' · ' + L.empresa; }
+  document.getElementById('lojasub').textContent = L.tel ? 'WhatsApp ' + L.tel : '';
+  const st = o.status, idx = ETAPAS.indexOf(st), cls = st === 'Pronto' || st === 'Entregue' ? 'g' : st === 'Sem conserto' ? 'r' : '';
+  const total = (o.itens || []).reduce((s, i) => s + (+i.qtd || 1) * (+i.valor || 0), 0);
+  const podeResponder = st === 'Aguardando aprovação' && !o.aprovacao && (o.itens || []).length;
+  const tel = String(L.tel || '').replace(/\D/g, '');
+  app.innerHTML = `
+  <div class="card"><div class="mut">Ordem de serviço nº ${esc(o.num)}</div><h1>${esc(o.aparelho || 'Seu aparelho')}</h1>
+    <div class="status ${cls}">${esc(TXT[st] || st)}</div>
+    ${o.prazo && idx >= 0 && idx < 5 ? `<div class="mut">Previsão: ${fd(o.prazo)}</div>` : ''}
+    ${st === 'Pronto' ? `<p>Seu aparelho está pronto. ${L.end ? 'Pode retirar em: ' + esc(L.end) : 'Pode vir retirar na loja.'}</p>` : ''}
+    ${st !== 'Sem conserto' ? `<ol>${ETAPAS.map((e, i) => `<li class="${i < idx ? 'feito' : i === idx ? 'atual' : ''}"><span class="p"></span>${esc(TXT[e])}</li>`).join('')}</ol>` : ''}
+  </div>
+  ${o.defeito || o.laudo ? `<div class="card">${o.defeito ? `<div><b>Defeito informado</b><br>${esc(o.defeito)}</div>` : ''}${o.laudo ? `<div style="margin-top:10px"><b>Diagnóstico do técnico</b><br>${esc(o.laudo)}</div>` : ''}</div>` : ''}
+  ${(o.itens || []).length ? `<div class="card"><b>Orçamento</b><table>${o.itens.map(i => `<tr><td>${+i.qtd > 1 ? esc(i.qtd) + 'x ' : ''}${esc(i.desc)}</td><td class="r">${money((+i.qtd || 1) * (+i.valor || 0))}</td></tr>`).join('')}</table><div class="tot">${money(total)}</div>
+    ${L.garantia ? `<div class="mut" style="text-align:right">Garantia de ${esc(L.garantia)} dias no serviço</div>` : ''}
+    ${o.aprovacao ? `<p><b>Orçamento ${o.aprovacao === 'Aprovado' ? 'aprovado ✓' : 'recusado'}</b></p>` : ''}
+    ${podeResponder ? `<p>Podemos fazer o conserto?</p><div class="btns"><button class="ok" id="bAprovar">Aprovar orçamento</button><button id="bRecusar">Recusar</button></div>` : ''}
+  </div>` : ''}
+  ${(o.historico || []).length ? `<div class="card hist"><b>Histórico</b><table>${o.historico.slice().reverse().map(h => `<tr><td>${esc(h.status)}</td><td class="r mut">${fdt(h.data)}</td></tr>`).join('')}</table></div>` : ''}
+  ${tel ? `<p style="text-align:center"><a href="https://wa.me/55${tel}" target="_blank" rel="noopener">Falar com a loja no WhatsApp</a></p>` : ''}`;
+  const a = document.getElementById('bAprovar'), r = document.getElementById('bRecusar');
+  if (a) a.onclick = () => responder('Aprovado');
+  if (r) r.onclick = () => { if (confirm('Recusar o orçamento? O aparelho será devolvido sem conserto.')) responder('Recusado'); };
+}
+
+async function responder(d) {
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  const { data, error } = await sb.rpc('jc_responder_orcamento', { t: token, decisao: d });
+  if (error) { alert(error.message); return carregar(); }
+  desenhar(data);
+}
+
+async function carregar() {
+  if (token.length < 16) return erro('O link está incompleto. Confira se copiou o endereço inteiro.');
+  const { data, error } = await sb.rpc('jc_acompanhar', { t: token });
+  if (error) return erro('Não foi possível consultar agora. Tente de novo em instantes.');
+  if (!data) return erro('Confira se o link está correto ou fale com a loja.');
+  desenhar(data);
+}
+
+if (!window.supabase || !CFG.supabaseUrl) erro('Sistema indisponível no momento.');
+else {
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false } });
+  carregar();
+  setInterval(() => { if (!document.hidden && !document.querySelector('button:disabled')) carregar(); }, 60000);
+}
+}
+</script>
+</body>
+</html>
