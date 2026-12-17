@@ -71,7 +71,7 @@ a.linha:hover{background:#FAFBFC}
 .via td,.via th{border:1px solid #bbb;padding:6px 8px;text-align:left;vertical-align:top}
 .via .ass{display:flex;gap:40px;margin-top:40px}.via .ass div{flex:1;border-top:1px solid #000;padding-top:4px;text-align:center}
 .via hr{border:0;border-top:1px dashed #888;margin:24px 0}
-@media print{nav.menu,.nao-imprimir{display:none!important}main{padding:0}body{background:#fff}.via{padding:0}}
+@media print{nav.menu,.nao-imprimir,.toast{display:none!important}main{padding:0}body{background:#fff}.via{padding:0}}
 .nao-tela{display:none}
 /* impressão da OS: A4 em pé, as duas vias na mesma folha (cliente em cima, loja embaixo) */
 @page{size:A4 portrait;margin:8mm 10mm}
@@ -90,3 +90,40 @@ a.linha:hover{background:#FAFBFC}
 @media (max-width:600px){main{padding:16px}.item{grid-template-columns:1fr 100px 40px}}
 .linha .tag{justify-self:start}
 .campo .chips{gap:6px}.campo .chips .chip{min-height:36px;padding:0 11px;font-weight:400}
+
+/* ------------------------------------------------------------ termo de garantia (A4) */
+.termo-wrap{overflow:hidden;background:#E9ECF2;border-radius:var(--raio);padding:12px}
+.termo{width:794px;min-height:1123px;margin:0 auto;background:#fff;color:#1A1D24;font-family:Inter,system-ui,"Segoe UI",sans-serif;font-size:11.5px;line-height:1.4;padding:0 40px 24px;display:flex;flex-direction:column;gap:10px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.termo .tg-faixa{display:flex;height:8px;margin:0 -40px}.termo .tg-faixa i{flex:1}
+.termo .tg-faixa i:nth-child(1){background:#1D4ED8}.termo .tg-faixa i:nth-child(2){background:#E91E63}.termo .tg-faixa i:nth-child(3){background:#FBC02D}
+.termo .tg-cab{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:8px 0 10px;border-bottom:2px solid #1D4ED8}
+.termo .tg-marca{display:flex;gap:12px;align-items:center}
+.termo .tg-marca img{max-height:58px;max-width:120px;object-fit:contain}
+.termo .tg-marca b{display:block;font-size:17px;color:#1D4ED8;text-transform:uppercase}.termo .tg-marca span{font-size:11px;font-weight:600}
+.termo .tg-contato{text-align:right;font-size:10.5px;color:#4A5163}
+.termo .tg-titulo{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.termo h1{font-size:17px;margin:0;letter-spacing:.2px}
+.termo .tg-selos{display:flex;gap:6px}.termo .tg-selos span{border:1px solid #C9CFDB;border-radius:6px;padding:3px 8px;font-weight:700;font-size:11px}
+.termo .tg-selos .tg-dest{background:#FFF4CC;border-color:#FBC02D}
+.termo h2{font-size:10.5px;margin:0 0 5px;color:#1D4ED8;text-transform:uppercase;letter-spacing:.8px}
+.termo section{border:1px solid #E1E4EB;border-radius:8px;padding:8px 10px}
+.termo .tg-duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.termo dl{display:grid;grid-template-columns:88px 1fr;gap:3px 8px;margin:0}.termo dt{color:#6A7183}.termo dd{margin:0;font-weight:600;word-break:break-word}
+.termo p{margin:0;white-space:pre-line}.termo .tg-laudo{margin-bottom:6px}
+.termo .tg-branco{display:inline-block;min-width:160px;border-bottom:1px solid #999;height:12px}
+.termo table.tg-itens{width:100%;border-collapse:collapse}
+.termo .tg-itens th{background:#1D4ED8;color:#fff;text-align:left;padding:4px 8px;font-size:10.5px}
+.termo .tg-itens td{padding:4px 8px;border-bottom:1px solid #E1E4EB}
+.termo .tg-itens th:last-child,.termo .tg-itens td:last-child{text-align:right;width:110px;white-space:nowrap}
+.termo .tg-itens tfoot td{font-weight:700;border-bottom:0}.termo .tg-itens small{font-weight:500;color:#4A5163}
+.termo .tg-texto{background:#EEF3FF;border-left:4px solid #1D4ED8;border-radius:6px;padding:8px 12px}
+.termo ul{margin:0;padding-left:16px}.termo li{margin:1px 0}
+.termo .tg-sim h2{color:#1B7A3E}.termo .tg-nao h2{color:#C2185B}
+.termo .tg-ass{display:flex;gap:40px;margin-top:auto;padding-top:34px}
+.termo .tg-ass div{flex:1;border-top:1px solid #000;padding-top:4px;text-align:center;font-weight:600}
+.termo .tg-ass small{display:block;font-weight:400;color:#4A5163}
+.termo .tg-rod{border-top:1px solid #E1E4EB;padding-top:6px;text-align:center;font-size:9.5px;color:#6A7183}
+@media print{
+  .termo-wrap{padding:0;background:none;border-radius:0}
+  .termo{zoom:1!important;box-shadow:none;width:210mm;min-height:296mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

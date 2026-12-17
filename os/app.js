@@ -1,4 +1,5 @@
-import { criarBanco, STATUS, soDigitos, comprimirFoto, formatarCNPJ } from "./dados.js?v=1794573830";
+import { criarBanco, STATUS, soDigitos, comprimirFoto, formatarCNPJ } from "./dados.js?v=1797517954";
+import { termoHTML, gerarPDF, baixar, compartilharPDF, podeCompartilharArquivo, nomeArquivo, ajustarNaTela } from "./termo.js?v=1797517954";
 
 const raiz = document.getElementById("raiz");
 let banco, loja;
@@ -16,6 +17,8 @@ const dataHora = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2
 const tag = (st) => `<span class="tag ${STATUS[st]?.cor || "cinza"}">${esc(STATUS[st]?.nome || st)}</span>`;
 const total = (os) => (os.itens || []).reduce((s, i) => s + numero(i.valor), 0);
 const linkCliente = (os) => new URL(`cliente.html?t=${os.token}`, location.href).href;
+const linkTermo = (os) => new URL(`termo.html?t=${os.token}`, location.href).href;
+const TEM_TERMO = ["conserto", "pronta", "entregue"];
 const ACESSORIOS = ["Cabo de força", "Cabo USB", "Fonte", "Tanques com tinta", "Cartuchos", "Caixa"];
 
 function toast(msg) {
@@ -127,6 +130,12 @@ function mensagem(os) {
       if (total(os) && !os.pago) partes.push("*Formas de pagamento*\n" +
         (loja.pix_chave ? "• Pix, pelo link abaixo\n" : "") + "• Cartão de débito ou crédito, na loja");
       partes.push(`Acompanhe e veja os detalhes:\n${link}`);
+      break;
+    case "entregue":
+      partes.push(`Obrigado pela confiança! ${oAp[0].toUpperCase() + oAp.slice(1)} foi entregue.\n\n${osn}` +
+        (os.garantia_dias ? `\nGarantia: *${os.garantia_dias} dias* a partir da entrega` : ""));
+      partes.push(`*Seu termo de garantia* (pode baixar o PDF ou imprimir):\n${linkTermo(os)}`);
+      partes.push("Guarde este termo. Se precisar da garantia, é só trazer o aparelho e informar o nº da OS.");
       break;
     case "conserto":
       partes.push(`${oAp[0].toUpperCase() + oAp.slice(1)} já está em conserto. Avisaremos assim que estiver pronta.\n\n${osn}`);
@@ -376,6 +385,7 @@ async function detalhe(id) {
       </div>
       <div class="acoes">
         <a class="bt" href="#/imprimir/${os.id}">Imprimir via</a>
+        ${TEM_TERMO.includes(os.status) ? `<a class="bt" href="#/termo/${os.id}">Termo de garantia</a>` : ""}
         ${["orcamento", "aprovacao"].includes(os.status) ? `<button class="bt" type="button" data-ir="conserto">Aprovar no balcão</button>` : ""}
         ${os.status === "conserto" ? `<button class="bt" type="button" data-ir="pronta">Marcar como pronta</button>` : ""}
         ${os.status === "pronta" ? `<button class="bt" type="button" data-ir="entregue">Entregar</button>` : ""}
@@ -532,6 +542,7 @@ async function detalhe(id) {
     }
     await salvar(destino);
     if (enviar) enviar(os);
+    if (destino === "entregue") { toast("Entregue. Termo de garantia pronto."); location.hash = `#/termo/${os.id}`; return; }
     detalhe(os.id);
   }));
   $("#concluir")?.addEventListener("click", async () => {
@@ -559,8 +570,8 @@ async function detalhe(id) {
     ev.push({ em: new Date().toISOString(), texto: "OS concluída e entregue" });
     campos.eventos = ev;
     os = await banco.atualizarOS(os.id, campos);
-    toast("OS concluída e com baixa");
-    detalhe(os.id);
+    toast("OS concluída. Termo de garantia pronto.");
+    location.hash = `#/termo/${os.id}`;
   });
   const marcarPago = async (pago) => {
     const atual = (await banco.obterOS(os.id)) || os;
@@ -608,6 +619,48 @@ async function imprimir(id) {
     <div class="acoes nao-imprimir"><a class="bt" href="#/os/${os.id}">← Voltar</a><button class="bt prim" type="button" id="imp">Imprimir</button></div>
     <div class="via"><div class="metade">${via("Via do cliente")}</div><div class="corte nao-tela">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div><hr class="nao-imprimir"><div class="metade">${via("Via da loja")}</div></div>`);
   $("#imp").addEventListener("click", () => window.print());
+}
+
+// ------------------------------------------------------------ termo de garantia
+async function termo(id) {
+  const os = await banco.obterOS(id);
+  if (!os) { location.hash = "#/"; return; }
+  const d = { ...os, loja };
+  const entregue = os.status === "entregue";
+  const msgTermo = () => mensagem({ ...os, status: "entregue" });
+  casca("", `
+    <style>@page{size:A4;margin:0}</style>
+    <div class="topo nao-imprimir">
+      <div><a href="#/os/${os.id}" style="text-decoration:none">← OS #${os.numero}</a><h1>Termo de garantia</h1>
+        <div class="sub">${entregue ? "Gerado com os dados da OS. Envie para o cliente e imprima a via para assinar."
+          : "A OS ainda não foi entregue: a data de entrega e o fim da garantia saem em branco para preencher à mão."}</div></div>
+      <div class="acoes">
+        <button class="bt prim" type="button" id="t-imp">Imprimir</button>
+        <button class="bt" type="button" id="t-pdf">Baixar PDF</button>
+        ${podeCompartilharArquivo() ? `<button class="bt" type="button" id="t-share">Compartilhar PDF</button>` : ""}
+        <button class="bt zap" type="button" id="t-zap" ${os.cliente_whatsapp ? "" : "disabled"}>Enviar no WhatsApp</button>
+      </div>
+    </div>
+    <div class="sub nao-imprimir">“Enviar no WhatsApp” manda a mensagem com o link do termo: o cliente abre, vê e baixa o PDF.
+      Para mandar o arquivo em si pelo WhatsApp Web, clique em Baixar PDF e arraste o arquivo para a conversa.</div>
+    <div class="termo-wrap" id="tw">${termoHTML(d)}</div>`);
+  const tw = $("#tw");
+  ajustarNaTela(tw);
+  const aoMudar = () => (document.body.contains(tw) ? ajustarNaTela(tw) : window.removeEventListener("resize", aoMudar));
+  window.addEventListener("resize", aoMudar);
+  $("#t-imp").addEventListener("click", () => window.print());
+  const comPDF = async (bt, fazer) => {
+    const txt = bt.textContent;
+    bt.disabled = true; bt.textContent = "Gerando PDF…";
+    try { await fazer(await gerarPDF(d)); }
+    catch (err) { alert("Não consegui gerar o PDF: " + err.message); }
+    finally { bt.disabled = false; bt.textContent = txt; }
+  };
+  $("#t-pdf").addEventListener("click", (e) => comPDF(e.currentTarget, (b) => baixar(b, nomeArquivo(d))));
+  $("#t-share")?.addEventListener("click", (e) => comPDF(e.currentTarget, async (b) => {
+    if (!(await compartilharPDF(b, nomeArquivo(d), `Termo de garantia · OS nº ${os.numero}`))) baixar(b, nomeArquivo(d));
+  }));
+  $("#t-zap").addEventListener("click", () => abrirWhats(os.cliente_whatsapp, msgTermo()));
 }
 
 // ------------------------------------------------------------ configurações
@@ -871,6 +924,7 @@ async function rota() {
     let m;
     if ((m = h.match(/^#\/os\/(.+)$/))) return await detalhe(m[1]);
     if ((m = h.match(/^#\/imprimir\/(.+)$/))) return await imprimir(m[1]);
+    if ((m = h.match(/^#\/termo\/(.+)$/))) return await termo(m[1]);
     if (h === "#/nova") return await nova();
     if (h === "#/config") return await config();
     if (h === "#/caixa") return await caixa();
