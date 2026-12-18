@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Japan Cell · Painel de controle</title>
+<style>
+:root{--red:#d7263d;--red2:#b01d31;--ink:#1d1d24;--mut:#6b6b78;--bg:#f4f4f6;--line:#e4e4ea;--ok:#1f9d55;--warn:#c27c00}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#141418;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.marca{display:flex;gap:10px;align-items:center}.flag{width:42px;height:30px;background:#fff;border-radius:5px;display:grid;place-items:center}.flag i{width:16px;height:16px;border-radius:50%;background:var(--red)}
+.marca b{display:block}.marca small{color:var(--red);letter-spacing:3px;font-size:10px;font-weight:700}
+main{max-width:1240px;margin:0 auto;padding:20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px}
+.kpi .v{font-size:26px;font-weight:800}.kpi .l{color:var(--mut);font-size:13px}
+.btn{border:1px solid var(--line);background:#fff;padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit;color:var(--ink);min-height:38px}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}.btn.pri:hover{background:var(--red2)}
+.btn.sm{padding:4px 9px;font-size:13px;min-height:30px}.btn.wa{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn:disabled{opacity:.5}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;background:#fff}
+input:focus,select:focus{outline:2px solid #f3b6bf;border-color:var(--red)}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0}label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
+table{width:100%;border-collapse:collapse}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{font-size:12px;color:var(--mut)}td.r,th.r{text-align:right}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#eee}.g{background:#e3f5ea;color:var(--ok)}.y{background:#fff3da;color:var(--warn)}.rr{background:#fde8eb;color:var(--red)}
+.mut{color:var(--mut)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.toolbar input{max-width:320px}
+.overlay{position:fixed;inset:0;background:rgba(10,10,15,.55);display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto;z-index:50}
+.box{background:#fff;border-radius:12px;padding:20px;width:min(560px,100%)}.box h3{margin:0 0 10px}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.hidden{display:none!important}.f2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d1d24;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.2s;z-index:70;pointer-events:none}#toast.show{opacity:1}#toast.err{background:var(--red)}
+pre{white-space:pre-wrap;background:#f0f0f4;border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,monospace}
+.scroll{overflow-x:auto}
+@media(max-width:700px){.f2{grid-template-columns:1fr}main{padding:12px}}
+</style>
+</head>
+<body>
+<header><div class="marca" style="cursor:pointer" onclick="location.href='index.html'" title="Ir para o site"><div class="flag"><i></i></div><div><b>Japan Cell Reparos</b><small>ADMINISTRAÇÃO</small></div></div><div id="quem" class="mut"></div></header>
+<main id="app"><div class="card"><p class="mut">Carregando…</p></div></main>
+<div id="modal" class="overlay hidden"><div class="box" id="mbody"></div></div>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script>
+{
+const CFG = window.JC_CONFIG || {};
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fd = s => { if (!s) return '—'; const d = new Date(String(s).length === 10 ? s + 'T12:00:00' : s); return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR'); };
+const PLANOS = { teste: 'Teste', mensal: 'Mensal', trimestral: 'Trimestral', anual: 'Anual', cortesia: 'Cortesia' };
+let sb = null, user = null, lojas = [], filtro = 'todas', busca = '';
+let tt; const toast = (m, t) => { const e = $('#toast'); e.textContent = m; e.className = 'show ' + (t || ''); clearTimeout(tt); tt = setTimeout(() => e.className = '', 3500); };
+const abrir = h => { $('#mbody').innerHTML = h; $('#modal').classList.remove('hidden'); };
+const fechar = () => $('#modal').classList.add('hidden');
+$('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') fechar(); });
+
+const fmtTel = t => { t = String(t || '').replace(/\D/g, ''); return t.length === 11 ? `(${t.slice(0, 2)}) ${t.slice(2, 7)}-${t.slice(7)}` : t.length === 10 ? `(${t.slice(0, 2)}) ${t.slice(2, 6)}-${t.slice(6)}` : t; };
+const waLink = (t, m) => { t = String(t || '').replace(/\D/g, ''); if (t.length <= 11) t = '55' + t; return 'https://wa.me/' + t + '?text=' + encodeURIComponent(m || ''); };
+function situacao(l) {
+  if (l.status === 'suspensa') return ['Suspensa', 'rr'];
+  if (!l.ok) return ['Vencida', 'rr'];
+  if (l.dias <= 5) return [l.plano === 'teste' ? 'Teste acabando' : 'Vencendo', 'y'];
+  return [l.plano === 'teste' ? 'Em teste' : 'Ativa', 'g'];
+}
+function telaLogin(msg) {
+  $('#app').innerHTML = `<form class="card" style="max-width:380px;margin:40px auto" id="flogin"><h3 style="margin-top:0">Entrar como administrador</h3>${msg ? `<p style="color:var(--red)">${esc(msg)}</p>` : ''}<label>E-mail<input id="le" type="email" autocomplete="username" required></label><label>Senha<input id="ls" type="password" autocomplete="current-password" required></label><div class="actions"><button class="btn pri">Entrar</button></div></form>`;
+  $('#flogin').onsubmit = async e => { e.preventDefault(); const { data, error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#ls').value }); if (error) return telaLogin('E-mail ou senha incorretos.'); user = data.user; iniciar(); };
+}
+async function iniciar() {
+  const { data: adm } = await sb.rpc('jc_sou_admin');
+  if (adm !== true) { await sb.auth.signOut(); return telaLogin('Este usuário não é administrador. '); }
+  $('#quem').innerHTML = `${esc(user.email)} · <a href="#" id="sair" style="color:#fff">Sair</a>`;
+  $('#sair').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+  carregar();
+}
+async function carregar() {
+  const { data, error } = await sb.rpc('jc_admin_lojas');
+  if (error) { $('#app').innerHTML = `<div class="card"><p style="color:var(--red)">${esc(error.message)}</p></div>`; return; }
+  lojas = data || []; desenhar();
+}
+function desenhar() {
+  const ativas = lojas.filter(l => l.ok), teste = ativas.filter(l => l.plano === 'teste'), pagas = ativas.filter(l => !['teste', 'cortesia'].includes(l.plano)), vencendo = ativas.filter(l => l.dias <= 5), vencidas = lojas.filter(l => !l.ok);
+  const F = { todas: () => true, teste: l => l.ok && l.plano === 'teste', pagas: l => l.ok && !['teste', 'cortesia'].includes(l.plano), vencendo: l => l.ok && l.dias <= 5, vencidas: l => !l.ok };
+  const q = busca.toLowerCase();
+  const L = lojas.filter(F[filtro]).filter(l => !q || [l.nome, l.dono, l.cidade, l.whatsapp, l.obs].join(' ').toLowerCase().includes(q)).sort((a, b) => (a.ok - b.ok) || a.dias - b.dias);
+  $('#app').innerHTML = `
+  <div class="kpis">
+    <div class="card kpi"><div class="l">Lojas pagantes</div><div class="v">${pagas.length}</div></div>
+    <div class="card kpi"><div class="l">Em teste</div><div class="v">${teste.length}</div></div>
+    <div class="card kpi"><div class="l">Vencendo em até 5 dias</div><div class="v" style="color:${vencendo.length ? 'var(--warn)' : 'inherit'}">${vencendo.length}</div></div>
+    <div class="card kpi"><div class="l">Cadastros pelo site (7 dias)</div><div class="v">${lojas.filter(l => l.origem === 'site' && Date.now() - new Date(l.criado_em) < 7 * 864e5).length}</div></div>
+    <div class="card kpi"><div class="l">Vencidas ou suspensas</div><div class="v" style="color:${vencidas.length ? 'var(--red)' : 'inherit'}">${vencidas.length}</div></div>
+  </div>
+  <div class="card">
+    <div class="toolbar"><input id="busca" placeholder="Buscar loja ou e-mail" value="${esc(busca)}">
+      ${[['todas', 'Todas'], ['pagas', 'Pagantes'], ['teste', 'Em teste'], ['vencendo', 'Vencendo'], ['vencidas', 'Vencidas']].map(([k, l]) => `<button class="btn sm ${filtro === k ? 'pri' : ''}" data-f="${k}">${l}</button>`).join('')}
+      <span style="flex:1"></span><button class="btn pri" id="nova">+ Nova loja (teste)</button></div>
+    <div class="scroll"><table><tr><th>Loja</th><th>Dono (login)</th><th>Plano</th><th>Situação</th><th>Válida até</th><th class="r">Vendas</th><th class="r">OS</th><th>Último uso</th><th></th></tr>
+    ${L.map(l => { const [st, c] = situacao(l); return `<tr><td><b>${esc(l.nome)}</b>${l.origem === 'site' ? ' <span class="pill" title="Se cadastrou sozinha pelo site">site</span>' : ''}${l.cidade ? `<div class="mut" style="font-size:12px">${esc(l.cidade)}</div>` : ''}${l.obs ? `<div class="mut" style="font-size:12px">${esc(l.obs)}</div>` : ''}</td><td>${esc(l.dono || '—')}${l.whatsapp ? `<div style="font-size:12px"><a href="${waLink(l.whatsapp, 'Olá! Aqui é do Japan Cell Reparos, sobre a loja ' + l.nome + '.')}" target="_blank" rel="noopener" style="color:var(--ok)">WhatsApp ${esc(fmtTel(l.whatsapp))}</a></div>` : ''}</td><td>${PLANOS[l.plano] || esc(l.plano || '—')}</td><td><span class="pill ${c}">${st}</span></td><td>${fd(l.valida_ate)}${l.ok ? `<div class="mut" style="font-size:12px">${l.dias} dia${l.dias === 1 ? '' : 's'}</div>` : ''}</td><td class="r">${l.vendas}</td><td class="r">${l.os}</td><td>${fd(l.ultimo_uso)}</td>
+      <td style="white-space:nowrap"><button class="btn sm pri" data-ren="${l.id}">Renovar</button> <button class="btn sm" data-mais="${l.id}">⋯</button></td></tr>`; }).join('') || '<tr><td colspan="9" class="mut">Nenhuma loja aqui.</td></tr>'}</table></div>
+  </div>`;
+  $('#busca').oninput = e => { busca = e.target.value; clearTimeout(window._b); window._b = setTimeout(() => { desenhar(); const b = $('#busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 200); };
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; desenhar(); });
+  $('#nova').onclick = novaLoja;
+  document.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => renovar(lojas.find(l => l.id === b.dataset.ren)));
+  document.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => mais(lojas.find(l => l.id === b.dataset.mais)));
+}
+function gerarSenha() { const a = new Uint8Array(9); crypto.getRandomValues(a); return 'Jc' + [...a].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); }
+function novaLoja() {
+  abrir(`<h3>Nova loja com teste grátis</h3>
+  <label>Nome da loja<input id="nn" placeholder="Ex.: Cell Express Magé"></label>
+  <label>E-mail do dono (será o login)<input id="ne" type="email"></label>
+  <div class="f2"><label>Senha inicial<input id="ns" value="${gerarSenha()}"></label><label>Dias de teste<input id="nd" type="number" min="1" value="15"></label></div>
+  <label>Observação (só você vê)<input id="no" placeholder="Ex.: indicação do Carlos, WhatsApp 21 9…"></label>
+  <div class="actions"><button class="btn" id="cx">Cancelar</button><button class="btn pri" id="ok">Criar loja</button></div>`);
+  $('#cx').onclick = fechar;
+  $('#ok').onclick = async () => {
+    const b = $('#ok'); b.disabled = true; b.textContent = 'Criando…';
+    const corpo = { nome: $('#nn').value.trim(), email: $('#ne').value.trim(), senha: $('#ns').value, dias: +$('#nd').value || 15, plano: 'teste', obs: $('#no').value.trim() };
+    try {
+      if (!corpo.nome || !/^\S+@\S+\.\S+$/.test(corpo.email)) throw new Error('Informe o nome da loja e um e-mail válido');
+      if (corpo.senha.length < 8) throw new Error('A senha inicial precisa ter pelo menos 8 caracteres');
+      if (CFG.admin) {
+        const { data } = await sb.auth.getSession();
+        const r = await fetch('/api/admin/criar-loja', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify(corpo) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.erro || 'Erro');
+      } else {
+        // sem chave de serviço: cria o login do dono pelo cadastro normal, numa sessão separada (não derruba a sua)
+        const tmp = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'jc-cadastro' } });
+        const { data: cad, error: e1 } = await tmp.auth.signUp({ email: corpo.email, password: corpo.senha });
+        if (e1) throw new Error(/registered|exists/i.test(e1.message) ? 'Esse e-mail já tem cadastro. Use outro e-mail para o dono.' : e1.message);
+        if (!cad.user || (cad.user.identities && !cad.user.identities.length)) throw new Error('Esse e-mail já tem cadastro. Use outro e-mail para o dono.');
+        const { error: e2 } = await sb.rpc('jc_admin_criar_loja', { nome: corpo.nome, dono: cad.user.id, plano: 'teste', dias: corpo.dias, obs: corpo.obs || null });
+        if (e2) throw new Error(e2.message);
+        corpo.confirmar = !cad.session;
+      }
+      await carregar(); mostrarAcesso(corpo);
+    } catch (e) { toast(e.message, 'err'); b.disabled = false; b.textContent = 'Criar loja'; }
+  };
+}
+function mensagem(c, ate) {
+  return `Olá! Seu acesso ao *Japan Cell Reparos* está pronto. 🎉
+
+Loja: ${c.nome}
+Login: ${c.email}
+Senha: ${c.senha}
+${ate ? `Teste grátis até: ${ate}\n` : ''}${c.confirmar ? `\n⚠️ Antes do primeiro acesso, confirme o e-mail: chegou um link de confirmação na caixa de entrada (veja também o spam).\n` : ''}
+1. Instale o programa no computador do caixa (${CFG.publicUrl ? 'baixe na área da loja, link no final' : 'JapanCell-Reparos-Setup.exe, que vou te mandar'}).
+2. Ele abre sozinho: entre com o login acima.
+3. Se quiser, troque a senha em "Esqueci a senha".${CFG.publicUrl ? `
+
+Área da loja (licença, download e suporte): ${CFG.publicUrl.replace(/\/$/, '')}/entrar.html` : ''}
+
+Qualquer dúvida, é só chamar aqui.`;
+}
+function mostrarAcesso(c) {
+  const ate = new Date(); ate.setDate(ate.getDate() + c.dias); const txt = mensagem(c, ate.toLocaleDateString('pt-BR'));
+  abrir(`<h3>Loja criada ✓</h3><p class="mut">Mande estes dados para o cliente (a senha não fica guardada aqui):</p><pre id="msg">${esc(txt)}</pre>
+  <div class="actions"><button class="btn" id="cp">Copiar mensagem</button><button class="btn pri" id="ok">Fechar</button></div>`);
+  $('#cp').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Mensagem copiada'), () => toast('Selecione e copie o texto', 'err'));
+  $('#ok').onclick = fechar;
+}
+async function salvarLicenca(l, args, msg) {
+  const { error } = await sb.rpc('jc_admin_licenca', { loja: l.id, ...args });
+  if (error) return toast(error.message, 'err');
+  fechar(); toast(msg); carregar();
+}
+function renovar(l) {
+  abrir(`<h3>Renovar — ${esc(l.nome)}</h3><p class="mut">Hoje: ${PLANOS[l.plano] || l.plano}, válida até <b>${fd(l.valida_ate)}</b>${l.ok ? '' : ' (vencida)'}.</p>
+  <label>Plano<select id="rp">${Object.entries(PLANOS).map(([k, v]) => `<option value="${k}" ${k === (l.plano === 'teste' ? 'mensal' : l.plano) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+  <div class="mut" style="font-size:13px;margin:6px 0">Somar à validade (conta a partir de hoje se já venceu):</div>
+  <div class="toolbar">${[[15, '+15 dias'], [30, '+1 mês'], [90, '+3 meses'], [365, '+1 ano']].map(([d, t]) => `<button class="btn" data-d="${d}">${t}</button>`).join('')}</div>
+  <label>Ou escolha a data exata<input id="rd" type="date"></label>
+  <label>Observação<input id="ro" value="${esc(l.obs || '')}" placeholder="Ex.: pagou Pix 17/12"></label>
+  <div class="actions"><button class="btn" id="cx">Cancelar</button><button class="btn pri" id="ok">Salvar data</button></div>`);
+  $('#cx').onclick = fechar;
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => salvarLicenca(l, { plano: $('#rp').value, status: 'ativa', dias: +b.dataset.d, obs: $('#ro').value || null }, 'Licença renovada'));
+  $('#ok').onclick = () => { if (!$('#rd').value) return toast('Escolha a data ou use os botões', 'err'); salvarLicenca(l, { plano: $('#rp').value, status: 'ativa', ate: $('#rd').value, obs: $('#ro').value || null }, 'Validade alterada'); };
+}
+function mais(l) {
+  abrir(`<h3>${esc(l.nome)}</h3><p class="mut">Dono: ${esc(l.dono || '—')} · ${l.usuarios} login(s) · criada em ${fd(l.criado_em)}${l.origem === 'site' ? ' pelo site' : ''}${l.cidade ? ' · ' + esc(l.cidade) : ''}</p>
+  ${l.whatsapp ? `<div class="actions" style="justify-content:flex-start;margin-top:0"><a class="btn wa" target="_blank" rel="noopener" href="${waLink(l.whatsapp, l.ok && l.plano === 'teste' ? 'Olá! Aqui é do Japan Cell Reparos. Vi que você está testando o sistema na ' + l.nome + '. Posso te ajudar a configurar?' : 'Olá! Aqui é do Japan Cell Reparos, sobre a licença da ' + l.nome + '.')}">WhatsApp ${esc(fmtTel(l.whatsapp))}</a></div>` : ''}
+  <div class="actions" style="justify-content:flex-start">
+    ${l.status === 'suspensa' ? '<button class="btn pri" id="reat">Reativar</button>' : '<button class="btn" id="susp">Suspender agora</button>'}
+    <button class="btn" id="senha">${CFG.admin ? 'Trocar senha do dono' : 'Enviar e-mail para trocar a senha'}</button>
+    <button class="btn" id="obs">Editar observação</button>
+  </div>
+  <p class="mut" style="font-size:13px">Suspensa ou vencida, a loja entra em <b>modo consulta</b>: vê os dados e relatórios, mas não vende, não abre OS e não emite nota. Nenhum dado é apagado.</p>
+  <div class="actions"><button class="btn" id="ok">Fechar</button></div>`);
+  $('#ok').onclick = fechar;
+  const s = $('#susp'); if (s) s.onclick = () => { if (confirm(`Suspender ${l.nome}? A loja fica só em consulta.`)) salvarLicenca(l, { status: 'suspensa' }, 'Loja suspensa'); };
+  const r = $('#reat'); if (r) r.onclick = () => salvarLicenca(l, { status: 'ativa' }, 'Loja reativada');
+  $('#obs').onclick = () => { const o = prompt('Observação', l.obs || ''); if (o !== null) salvarLicenca(l, { obs: o }, 'Observação salva'); };
+  $('#senha').onclick = async () => {
+    if (!CFG.admin) {
+      if (!confirm(`Enviar para ${l.dono} um e-mail com link para criar uma nova senha?`)) return;
+      const { error } = await sb.auth.resetPasswordForEmail(l.dono, { redirectTo: CFG.publicUrl ? CFG.publicUrl.replace(/\/$/, '') + '/entrar.html' : 'http://localhost:3000/' });
+      fechar(); return toast(error ? error.message : (CFG.publicUrl ? 'E-mail enviado. O cliente abre o link e cria a nova senha na área da loja.' : 'E-mail enviado. O cliente abre o link no computador da loja (com o programa ligado) e cria a nova senha.'), error ? 'err' : '');
+    }
+    const nova = gerarSenha();
+    abrir(`<h3>Nova senha para ${esc(l.dono)}</h3><label>Senha<input id="sn" value="${nova}"></label><div class="actions"><button class="btn" id="cx">Cancelar</button><button class="btn pri" id="ok2">Trocar senha</button></div>`);
+    $('#cx').onclick = fechar;
+    $('#ok2').onclick = async () => {
+      const { data } = await sb.auth.getSession();
+      const r2 = await fetch('/api/admin/senha', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ user_id: l.dono_id, senha: $('#sn').value }) });
+      const j = await r2.json(); if (!r2.ok) return toast(j.erro || 'Erro', 'err');
+      fechar(); toast('Senha trocada. Mande a nova senha para o cliente.');
+    };
+  };
+}
+if (!window.supabase || !CFG.supabaseUrl) $('#app').innerHTML = '<div class="card"><p>Não foi possível carregar. Verifique a internet e recarregue a página.</p></div>';
+else {
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, storageKey: 'jc-admin' } });
+  sb.auth.getSession().then(({ data }) => { if (data.session) { user = data.session.user; iniciar(); } else telaLogin(); });
+}
+}
+</script>
+</body>
+</html>

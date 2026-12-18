@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Área da loja · Japan Cell Reparos</title>
+<style>
+:root{--red:#d7263d;--red2:#b01d31;--ink:#1d1d24;--mut:#6b6b78;--bg:#f4f4f6;--line:#e4e4ea;--ok:#1f9d55;--warn:#c27c00}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh}
+header{background:#141418;color:#fff}header .w{display:flex;align-items:center;gap:12px;height:64px}
+.w{max-width:960px;margin:0 auto;padding:0 18px}
+.marca{display:flex;gap:10px;align-items:center;text-decoration:none;color:#fff}.flag{width:40px;height:28px;background:#fff;border-radius:5px;display:grid;place-items:center}.flag i{width:15px;height:15px;border-radius:50%;background:var(--red)}
+.marca b{display:block;line-height:1.1}.marca small{color:var(--red);letter-spacing:3px;font-size:10px;font-weight:700}
+#quem{margin-left:auto;color:#bbb;font-size:14px}#quem a{color:#fff}
+main{padding:28px 0 60px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:16px}
+.estreito{max-width:430px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}h2{font-size:19px;margin:0 0 10px}
+.mut{color:var(--mut)}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0}label input{margin-top:4px}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;color:var(--ink)}
+input:focus{outline:2px solid #f3b6bf;border-color:var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:#fff;padding:11px 18px;border-radius:10px;cursor:pointer;font:inherit;font-weight:700;color:var(--ink);text-decoration:none;min-height:46px}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}.btn.pri:hover{background:var(--red2)}
+.btn.wa{background:var(--ok);border-color:var(--ok);color:#fff}.btn.full{width:100%;margin-top:8px}.btn:disabled{opacity:.6}
+.abas{display:flex;border-bottom:1px solid var(--line);margin:-4px 0 14px}.abas button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px;font:inherit;font-weight:700;color:var(--mut);cursor:pointer}.abas button.on{color:var(--ink);border-color:var(--red)}
+.link{background:none;border:0;color:var(--red);cursor:pointer;font:inherit;padding:0;text-decoration:underline}
+.msg{padding:10px 12px;border-radius:10px;margin:10px 0;font-size:15px}.msg.err{background:#fde8eb;color:#9b1526}.msg.ok{background:#e3f5ea;color:#16733e}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;font-size:13px;font-weight:700}.g{background:#e3f5ea;color:var(--ok)}.y{background:#fff3da;color:var(--warn)}.r{background:#fde8eb;color:var(--red)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0}.kpi{background:var(--bg);border-radius:10px;padding:12px 14px}.kpi .l{font-size:13px;color:var(--mut)}.kpi .v{font-size:22px;font-weight:800}
+ol.passos{padding-left:22px;margin:10px 0 0}ol.passos li{margin:8px 0}
+.dois{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}@media(max-width:760px){.dois{grid-template-columns:1fr}}
+.acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+</style>
+</head>
+<body>
+<header><div class="w"><a class="marca" href="index.html"><div class="flag"><i></i></div><div><b>Japan Cell</b><small>REPAROS</small></div></a><div id="quem"></div></div></header>
+<main><div class="w" id="app"><div class="card estreito"><p class="mut">Carregando…</p></div></div></main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  const CFG = window.JC_CONFIG || {}, SITE = window.JC_SITE || {};
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fd = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
+  const wa = m => 'https://wa.me/' + SITE.whatsapp + '?text=' + encodeURIComponent(m);
+  const PLANOS = { teste: 'Teste grátis', mensal: 'Mensal', trimestral: 'Trimestral', anual: 'Anual', cortesia: 'Cortesia' };
+  const AQUI = location.origin + location.pathname;
+  let sb, user = null, aba = location.hash === '#criar' ? 'criar' : 'entrar', recuperando = false;
+
+  const traduz = m => {
+    m = String(m || '');
+    if (/Invalid login/i.test(m)) return 'E-mail ou senha incorretos.';
+    if (/Email not confirmed/i.test(m)) return 'Seu e-mail ainda não foi confirmado. Abra o link que enviamos (veja também o spam).';
+    if (/already registered|already been registered/i.test(m)) return 'Esse e-mail já tem conta. Use a aba Entrar.';
+    if (/rate limit|too many/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+    if (/Password should be|at least/i.test(m)) return 'A senha precisa ter pelo menos 8 caracteres.';
+    if (/network|fetch/i.test(m)) return 'Sem conexão. Verifique a internet.';
+    return m;
+  };
+  const msg = (t, tipo) => `<div class="msg ${tipo || 'err'}">${esc(t)}</div>`;
+  const ocupado = (b, t) => { b.disabled = true; b.dataset.t = b.textContent; b.textContent = t; };
+  const livre = b => { b.disabled = false; b.textContent = b.dataset.t || b.textContent; };
+
+  function telaAcesso(aviso, tipo) {
+    $('#quem').innerHTML = '';
+    const abas = `<div class="abas"><button data-a="entrar" class="${aba === 'entrar' ? 'on' : ''}">Entrar</button><button data-a="criar" class="${aba === 'criar' ? 'on' : ''}">Criar conta grátis</button></div>`;
+    let corpo;
+    if (aba === 'entrar') corpo = `<form id="f"><label>E-mail<input id="em" type="email" autocomplete="username" required></label><label>Senha<input id="se" type="password" autocomplete="current-password" required></label><button class="btn pri full">Entrar</button></form><p style="margin:14px 0 0;text-align:center"><button class="link" id="esq">Esqueci a senha</button></p>`;
+    else if (aba === 'criar') corpo = `<p class="mut" style="margin-top:0">15 dias grátis com tudo liberado. Sem cartão.</p><form id="f"><label>Seu e-mail (vai ser o login)<input id="em" type="email" autocomplete="username" required></label><label>Crie uma senha (mínimo 8 caracteres)<input id="se" type="password" autocomplete="new-password" minlength="8" required></label><button class="btn pri full">Criar conta</button></form><p class="mut" style="font-size:13px;margin:12px 0 0">Vamos mandar um link de confirmação para o seu e-mail.</p>`;
+    else corpo = `<p class="mut" style="margin-top:0">Informe o e-mail da conta. Vamos mandar um link para você criar uma senha nova.</p><form id="f"><label>E-mail<input id="em" type="email" autocomplete="username" required></label><button class="btn pri full">Enviar link</button></form><p style="margin:14px 0 0;text-align:center"><button class="link" data-a="entrar">Voltar para entrar</button></p>`;
+    $('#app').innerHTML = `<div class="card estreito"><h1>Área da loja</h1>${aba === 'esqueci' ? '' : abas}${aviso ? msg(aviso, tipo) : ''}${corpo}</div>
+      <p class="mut" style="text-align:center;font-size:14px">Precisa de ajuda? <a href="${wa('Olá! Preciso de ajuda para entrar no Japan Cell Reparos.')}" target="_blank" rel="noopener" style="color:var(--red)">Chame no WhatsApp</a></p>`;
+    document.querySelectorAll('[data-a]').forEach(b => b.onclick = e => { e.preventDefault(); aba = b.dataset.a; history.replaceState(null, '', aba === 'criar' ? '#criar' : location.pathname); telaAcesso(); });
+    const esq = $('#esq'); if (esq) esq.onclick = () => { aba = 'esqueci'; telaAcesso(); };
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); const b = $('#f button'); const email = $('#em').value.trim();
+      if (aba === 'entrar') {
+        ocupado(b, 'Entrando…');
+        const { data, error } = await sb.auth.signInWithPassword({ email, password: $('#se').value });
+        if (error) { livre(b); return telaAcesso(traduz(error.message)); }
+        user = data.user; return conta();
+      }
+      if (aba === 'criar') {
+        const senha = $('#se').value; if (senha.length < 8) return telaAcesso('A senha precisa ter pelo menos 8 caracteres.');
+        ocupado(b, 'Criando…');
+        const { data, error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: AQUI } });
+        if (error) { livre(b); return telaAcesso(traduz(error.message)); }
+        if (data.user && data.user.identities && !data.user.identities.length) { aba = 'entrar'; return telaAcesso('Esse e-mail já tem conta. Entre com a sua senha ou use "Esqueci a senha".'); }
+        if (data.session) { user = data.user; return conta(); }
+        $('#app').innerHTML = `<div class="card estreito"><h1>Confirme seu e-mail 📧</h1><p>Mandamos um link para <b>${esc(email)}</b>. Abra o e-mail e clique em confirmar. Você volta para cá já com a conta pronta para cadastrar a loja.</p><p class="mut">Não chegou em alguns minutos? Veja a caixa de spam ou promoções.</p><div class="acoes"><button class="btn" id="re">Mandar de novo</button><a class="btn wa" target="_blank" rel="noopener" href="${wa('Olá! Criei minha conta no Japan Cell Reparos (' + email + ') mas o e-mail de confirmação não chegou.')}">Não chegou, chamar no WhatsApp</a></div><p style="margin:16px 0 0"><button class="link" id="vol">Já confirmei, quero entrar</button></p></div>`;
+        $('#re').onclick = async () => { const { error: e2 } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: AQUI } }); alert(e2 ? traduz(e2.message) : 'Enviamos de novo.'); };
+        $('#vol').onclick = () => { aba = 'entrar'; telaAcesso(); };
+        return;
+      }
+      ocupado(b, 'Enviando…');
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: AQUI });
+      aba = 'entrar'; telaAcesso(error ? traduz(error.message) : 'Se esse e-mail tiver conta, o link para criar a senha nova chega em alguns minutos.', error ? 'err' : 'ok');
+    };
+  }
+
+  function telaNovaSenha(aviso) {
+    $('#app').innerHTML = `<div class="card estreito"><h1>Criar senha nova</h1>${aviso ? msg(aviso) : ''}<form id="f"><label>Senha nova (mínimo 8 caracteres)<input id="se" type="password" autocomplete="new-password" minlength="8" required></label><button class="btn pri full">Salvar senha</button></form></div>`;
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); const s = $('#se').value; if (s.length < 8) return telaNovaSenha('A senha precisa ter pelo menos 8 caracteres.');
+      const b = $('#f button'); ocupado(b, 'Salvando…');
+      const { error } = await sb.auth.updateUser({ password: s });
+      if (error) { livre(b); return telaNovaSenha(traduz(error.message)); }
+      recuperando = false; conta('Senha alterada. Use a senha nova no programa da loja.');
+    };
+  }
+
+  async function conta(aviso) {
+    if (!user) { const { data } = await sb.auth.getSession(); user = data.session && data.session.user; }
+    if (!user) return telaAcesso();
+    $('#quem').innerHTML = `${esc(user.email)} · <a href="#" id="sair">Sair</a>`;
+    $('#sair').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); user = null; aba = 'entrar'; telaAcesso(); };
+    const { data: c, error } = await sb.rpc('jc_minha_conta');
+    if (error) return $('#app').innerHTML = `<div class="card estreito">${msg('Não foi possível carregar sua conta: ' + traduz(error.message))}<button class="btn" onclick="location.reload()">Tentar de novo</button></div>`;
+    if (!c) return telaCriarLoja(aviso);
+    telaConta(c, aviso);
+  }
+
+  function telaCriarLoja(aviso, tipo) {
+    $('#app').innerHTML = `<div class="card estreito"><h1>Cadastre sua loja</h1><p class="mut" style="margin-top:0">Último passo. Seus 15 dias grátis começam agora.</p>${aviso ? msg(aviso, tipo) : ''}
+      <form id="f"><label>Nome da loja<input id="ln" maxlength="80" placeholder="Ex.: Cell Center Assistência" required></label>
+      <label>WhatsApp da loja (com DDD)<input id="lw" type="tel" inputmode="tel" placeholder="(21) 99999-0000" required></label>
+      <label>Cidade<input id="lc" maxlength="60" placeholder="Ex.: Magé/RJ"></label>
+      <button class="btn pri full">Começar meu teste grátis</button></form></div>`;
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); const b = $('#f button'); ocupado(b, 'Criando a loja…');
+      const { error } = await sb.rpc('jc_cadastro_teste', { nome: $('#ln').value.trim(), whatsapp: $('#lw').value, cidade: $('#lc').value.trim() });
+      if (error) { const n = $('#ln').value, w = $('#lw').value, ci = $('#lc').value; telaCriarLoja(traduz(error.message)); $('#ln').value = n; $('#lw').value = w; $('#lc').value = ci; return; }
+      conta('Loja criada! Agora é só instalar o programa e entrar com o seu e-mail.');
+    };
+  }
+
+  function situacao(c) {
+    if (c.status === 'suspensa') return ['Suspensa', 'r', 'Sua licença está suspensa. O sistema está em modo consulta.'];
+    if (!c.ok) return ['Vencida', 'r', 'Sua licença venceu. O sistema está em modo consulta: você vê tudo, mas não lança vendas nem OS. Nada foi apagado.'];
+    if (c.plano === 'teste') return [c.dias <= 5 ? 'Teste acabando' : 'Em teste', c.dias <= 5 ? 'y' : 'g', ''];
+    if (c.dias <= 5) return ['Vence em breve', 'y', ''];
+    return ['Ativa', 'g', ''];
+  }
+
+  function telaConta(c, aviso) {
+    const [st, cl, alerta] = situacao(c);
+    const dono = c.papel === 'dono';
+    const restam = c.ok ? (c.dias === 0 ? 'vence hoje' : `${c.dias} dia${c.dias === 1 ? '' : 's'}`) : '—';
+    const textoRenovar = `Olá! Quero ${c.plano === 'teste' ? 'assinar' : 'renovar'} o Japan Cell Reparos da loja ${c.loja} (${user.email}).`;
+    $('#app').innerHTML = `${aviso ? msg(aviso, 'ok') : ''}
+    <div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">${esc(c.loja)}</h1><span class="pill ${cl}">${st}</span></div>
+      <div class="mut">${esc(c.cidade || '')}${c.cidade ? ' · ' : ''}${dono ? 'Você é o dono da conta' : 'Você é da equipe desta loja'}</div>
+      ${alerta ? msg(alerta) : ''}
+      <div class="kpis"><div class="kpi"><div class="l">Plano</div><div class="v">${PLANOS[c.plano] || esc(c.plano || '—')}</div></div><div class="kpi"><div class="l">Válido até</div><div class="v">${fd(c.valida_ate)}</div></div><div class="kpi"><div class="l">Faltam</div><div class="v">${restam}</div></div></div>
+      ${dono ? `<div class="acoes"><a class="btn ${c.ok && c.plano !== 'teste' ? '' : 'pri'}" target="_blank" rel="noopener" href="${wa(textoRenovar)}">${c.plano === 'teste' ? 'Assinar um plano' : 'Renovar'}</a><a class="btn" href="index.html#planos">Ver planos</a></div>` : ''}
+    </div>
+    <div class="dois">
+      <div class="card"><h2>Instalar no computador da loja</h2>
+        <a class="btn pri" id="baixar" href="${esc(SITE.download)}">⬇️ Baixar o programa para Windows</a> <span class="mut" style="font-size:13px">versão ${esc(SITE.versao || '')} · cerca de 100 MB</span>
+        <ol class="passos"><li>Abra o arquivo baixado. Se o Windows mostrar “O Windows protegeu o computador”, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.</li><li>O programa abre sozinho. Entre com <b>${esc(user.email)}</b> e a sua senha.</li><li>Em <b>Configurações</b>, coloque os dados da loja e cadastre os funcionários com PIN.</li><li>Para usar no celular da loja: clique no ícone do Japan Cell perto do relógio e veja o endereço para abrir no navegador do celular (no mesmo Wi-Fi).</li></ol>
+      </div>
+      <div class="card"><h2>Sua conta</h2>
+        <p class="mut" style="margin-top:0">Login: <b style="color:var(--ink)">${esc(user.email)}</b></p>
+        <div class="acoes" style="margin-top:0"><button class="btn" id="trocar">Trocar senha</button><a class="btn wa" target="_blank" rel="noopener" href="${wa('Olá! Preciso de suporte no Japan Cell Reparos. Loja: ' + c.loja + ' (' + user.email + ').')}">Suporte no WhatsApp</a></div>
+      </div>
+    </div>`;
+    $('#trocar').onclick = () => telaNovaSenha();
+  }
+
+  if (!window.supabase || !CFG.supabaseUrl) { $('#app').innerHTML = '<div class="card estreito">' + msg('Não foi possível carregar. Verifique a internet e recarregue a página.') + '</div>'; return; }
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, storageKey: 'jc-site', detectSessionInUrl: true } });
+  sb.auth.onAuthStateChange((ev, sess) => { if (ev === 'PASSWORD_RECOVERY') { recuperando = true; user = sess && sess.user; telaNovaSenha(); } });
+  const erroUrl = new URLSearchParams(location.hash.slice(1)).get('error_description') || new URLSearchParams(location.search).get('error_description');
+  setTimeout(async () => {
+    if (recuperando) return;
+    if (erroUrl) { history.replaceState(null, '', location.pathname); aba = 'entrar'; return telaAcesso(/expired|invalid/i.test(erroUrl) ? 'Esse link expirou ou já foi usado. Entre com sua senha ou peça um link novo em "Esqueci a senha".' : erroUrl); }
+    const { data } = await sb.auth.getSession();
+    if (data.session) { user = data.session.user; if (/access_token|type=/.test(location.hash)) history.replaceState(null, '', location.pathname); conta(); } else telaAcesso();
+  }, 150);
+})();
+</script>
+</body>
+</html>
