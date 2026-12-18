@@ -315,7 +315,7 @@ def nomes_epson_plugadas() -> list[str]:
         log.debug("dispositivos USB do Windows: %s", exc)
         return []
     nomes = []
-    for linha in saida.splitlines():
+    for linha in (saida or "").splitlines():
         partes = linha.strip().split("|", 2)
         if len(partes) != 3 or partes[0] != "DEV":
             continue
@@ -442,7 +442,11 @@ def auto_detectar(progresso: Optional[Callable[[str], None]] = None) -> Optional
         erro = str(exc) or repr(exc)
         log.info("USB: não consegui abrir a impressora: %s", erro)
     erro = erro or ultimo_erro.get("usb")
-    plugadas = nomes_epson_plugadas()
+    try:
+        plugadas = nomes_epson_plugadas()
+    except Exception as exc:  # noqa: BLE001
+        log.info("Não consegui listar os aparelhos USB do Windows: %s", exc)
+        plugadas = []
     if not modelo and plugadas:
         modelo = modelo_pelo_windows()
     if erro:
