@@ -1,0 +1,8 @@
+version: 1.2.0
+files:
+  - url: https://github.com/luanullmann/info3dcartuchos/releases/download/japancell-1.2.0/JapanCell-Reparos-Setup.exe
+    sha512: +b/hxfEwGBGgxQcbJbwSThyHWkSnNX55+xKLlrmWChkRIkuLS8sWN/GRnVO8d5m9KdCpIIxVVVwNYZiwDEe0Eg==
+    size: 103017861
+path: https://github.com/luanullmann/info3dcartuchos/releases/download/japancell-1.2.0/JapanCell-Reparos-Setup.exe
+sha512: +b/hxfEwGBGgxQcbJbwSThyHWkSnNX55+xKLlrmWChkRIkuLS8sWN/GRnVO8d5m9KdCpIIxVVVwNYZiwDEe0Eg==
+releaseDate: '2026-12-18T02:15:39.994Z'

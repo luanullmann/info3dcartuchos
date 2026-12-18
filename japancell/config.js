@@ -7,9 +7,13 @@ window.JC_CONFIG = {
 };
 window.JC_SITE = {
   whatsapp: '5521993731181',          // WhatsApp de vendas e suporte (com 55 e DDD)
-  versao: '1.1.0',
-  // Link do instalador. Suba o .exe em GitHub → Releases com o nome JapanCell-Reparos-Setup.exe
-  download: 'https://github.com/luanullmann/info3dcartuchos/releases/latest/download/JapanCell-Reparos-Setup.exe',
+  suporteNome: 'Luan Ullmann',
+  // 'testes' = fase de testes com lojas convidadas (sem preços, botão "Quero participar").
+  // 'vendas' = página de vendas normal com planos e preços.
+  fase: 'testes',
+  versao: '1.2.0',
+  // Link do instalador (o npm run release atualiza sozinho). Release com a tag japancell-<versão>.
+  download: 'https://github.com/luanullmann/info3dcartuchos/releases/download/japancell-1.2.0/JapanCell-Reparos-Setup.exe',
   // Preços dos planos (texto livre). Deixe '' para mostrar "Consulte no WhatsApp".
   precos: { mensal: '', trimestral: '', anual: '' }
 };
