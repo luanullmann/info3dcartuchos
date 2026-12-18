@@ -11,9 +11,9 @@ window.JC_SITE = {
   // 'testes' = fase de testes com lojas convidadas (sem preços, botão "Quero participar").
   // 'vendas' = página de vendas normal com planos e preços.
   fase: 'testes',
-  versao: '1.2.0',
+  versao: '1.3.0',
   // Link do instalador (o npm run release atualiza sozinho). Release com a tag japancell-<versão>.
-  download: 'https://github.com/luanullmann/info3dcartuchos/releases/download/japancell-1.2.0/JapanCell-Reparos-Setup.exe',
+  download: 'https://github.com/luanullmann/info3dcartuchos/releases/download/japancell-1.3.0/JapanCell-Reparos-Setup.exe',
   // Preços dos planos (texto livre). Deixe '' para mostrar "Consulte no WhatsApp".
   precos: { mensal: '', trimestral: '', anual: '' }
 };

@@ -33,12 +33,15 @@ button.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700
 button:disabled{opacity:.5}
 a{color:var(--red)}
 .hist{font-size:14px}
+.gar{border:2px solid var(--ok);background:#f3faf6}.gar h2{margin:0 0 4px;font-size:20px;color:var(--ok)}.gar .val{font-size:26px;font-weight:800;margin:6px 0}
+.gar ul{padding-left:20px;margin:6px 0}.gar li{margin:3px 0}.pequeno{font-size:13px}
+@media print{header,.noprint,.btns{display:none!important}body{background:#fff}.card{border:1px solid #999;break-inside:avoid}.gar{border:2px solid #000;background:#fff}.gar h2{color:#000}}
 </style>
 </head>
 <body>
 <header><div class="in"><div class="flag"><i></i></div><div><b id="loja">Acompanhe seu conserto</b><small id="lojasub"></small></div></div></header>
 <main id="app"><div class="card"><p class="mut">Carregando…</p></div></main>
-<script>window.JC_CONFIG={supabaseUrl:"https://bygepjyfvaxaqegmiupk.supabase.co",supabaseKey:"sb_publishable_FKRkdOA4oprI3XqKZ1mNlg_IJfBRsOr"};</script>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 <script>
 {
@@ -55,6 +58,25 @@ let sb = null;
 
 function erro(m) { app.innerHTML = `<div class="card"><h1>Não encontramos esta OS</h1><p class="mut">${esc(m)}</p></div>`; }
 
+function garantiaHtml(o, L) {
+  const dias = +L.garantia || 0;
+  if (o.status !== 'Entregue' || !o.entregue || !dias) return '';
+  const ini = new Date(o.entregue).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const ate = new Date(ini + 'T12:00:00'); ate.setDate(ate.getDate() + dias);
+  const hoje = new Date(new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) + 'T12:00:00');
+  const resta = Math.round((ate - hoje) / 864e5), vig = resta >= 0;
+  const itens = (o.itens || []).map(i => esc(i.desc)).join(', ') || 'o serviço realizado';
+  return `<div class="card gar"><h2>🛡️ Certificado de garantia</h2>
+    <div class="mut">${esc(L.empresa || '')} · OS nº ${esc(o.num)} · ${esc(o.aparelho || '')}</div>
+    <div class="val">${vig ? 'Válida até ' + fd(ate.toISOString().slice(0, 10)) : 'Garantia encerrada em ' + fd(ate.toISOString().slice(0, 10))}</div>
+    <div>${vig ? `<span class="status g">${resta === 0 ? 'Vence hoje' : 'Faltam ' + resta + ' dia' + (resta > 1 ? 's' : '')}</span>` : '<span class="status r">Vencida</span>'}</div>
+    <p>Entregue em ${fd(ini)} · <b>${dias} dias</b> de garantia cobrindo: ${itens}.</p>
+    <p class="pequeno"><b>A garantia cobre</b> o serviço executado e as peças substituídas, contra defeito de fabricação ou de instalação.</p>
+    <p class="pequeno"><b>Não cobre:</b> quedas, pancadas, pressão ou trincas na tela; contato com líquidos ou umidade; mau uso; aparelho aberto por terceiros ou com o selo rompido; outras peças não substituídas; problemas de software.</p>
+    <p class="pequeno">Para usar a garantia, leve o aparelho à loja e informe a OS nº ${esc(o.num)}.</p>
+    <div class="btns noprint"><button class="ok" onclick="window.print()">Salvar em PDF ou imprimir</button></div></div>`;
+}
+
 function desenhar(o) {
   const L = o.loja || {};
   if (L.empresa) { document.getElementById('loja').textContent = L.empresa; document.title = 'OS #' + o.num + ' · ' + L.empresa; }
@@ -63,7 +85,7 @@ function desenhar(o) {
   const total = (o.itens || []).reduce((s, i) => s + (+i.qtd || 1) * (+i.valor || 0), 0);
   const podeResponder = st === 'Aguardando aprovação' && !o.aprovacao && (o.itens || []).length;
   const tel = String(L.tel || '').replace(/\D/g, '');
-  app.innerHTML = `
+  app.innerHTML = `${garantiaHtml(o, L)}
   <div class="card"><div class="mut">Ordem de serviço nº ${esc(o.num)}</div><h1>${esc(o.aparelho || 'Seu aparelho')}</h1>
     <div class="status ${cls}">${esc(TXT[st] || st)}</div>
     ${o.prazo && idx >= 0 && idx < 5 ? `<div class="mut">Previsão: ${fd(o.prazo)}</div>` : ''}
