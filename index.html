@@ -365,7 +365,7 @@
     el.innerHTML = html;
   })();
 
-  // Drivers: cartões dos modelos mais comuns, com link para o suporte oficial da Epson Brasil.
+  // Drivers: cartões dos modelos mais comuns, com link para o suporte oficial da Epson (Brasil; L1110 e L3160 só têm página na Epson Europa).
   (function () {
     var modelos = [
       ["L355", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L355/s/SPT_C11CC86201", "https://ftp.epson.com/latin/drivers/Multi/l355__/L355_Lite_Installer_Win_3.0ASP_GM.exe"],
@@ -374,25 +374,25 @@
       ["L3110", "Multifuncional", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L3110/s/SPT_C11CG87301", "https://ftp.epson.com/latin/drivers/inkjet/L3110_Lite_LA.exe"],
       ["L3150", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L3150/s/SPT_C11CG86301", "https://ftp.epson.com/latin/drivers/inkjet/L3150_Lite_LA.exe"],
       ["L3210", "Multifuncional", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L3210/s/SPT_C11CJ68301", "https://ftp.epson.com/latin/drivers/inkjet/L3210_Lite_LA.exe"],
-      ["L3250", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L3250/s/SPT_C11CJ67301", ""],
+      ["L3250", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L3250/s/SPT_C11CJ67301", "https://ftp.epson.com/latin/drivers/inkjet/L3250_L3251_Lite_LA.exe"],
       ["L4160", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L4160/s/SPT_C11CG23301", "https://ftp.epson.com/latin/drivers/inkjet/L4160_Lite_LA.exe"],
       ["L4260", "Multifuncional Wi-Fi duplex", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L4260/s/SPT_C11CJ63301", "https://ftp.epson.com/latin/drivers/inkjet/L4260_Lite_LA.exe"],
       ["L5190", "Multifuncional com fax", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L5190/s/SPT_C11CG85301", "https://ftp.epson.com/latin/drivers/inkjet/L5190_Lite_LA.exe"],
       ["L6191", "Multifuncional com fax", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L6191/s/SPT_C11CG19302", "https://ftp.epson.com/latin/drivers/inkjet/L6191_Lite_LA.exe"],
       ["L8050", "Fotográfica Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-de-fun%C3%A7%C3%A3o-%C3%BAnica/Epson-L/Epson-L8050/s/SPT_C11CK37301", "https://ftp.epson.com/latin/drivers/inkjet/L8050_Lite_SPLA.exe"],
-      ["L120", "", "", " "],
-      ["L375", "", "", " "],
-      ["L380", "", "", " "],
-      ["L396", "", "", " "],
-      ["L805", "", "", " "],
-      ["L1110", "", "", " "],
-      ["L3160", "", "", " "],
-      ["L3251", "", "", " "],
-      ["L4150", "", "", " "],
-      ["L5290", "", "", " "],
-      ["L6161", "", "", " "],
-      ["L6171", "", "", " "],
-      ["L14150", "", "", " "]
+      ["L120", "Impressora USB", "https://epson.com.br/Suporte/Impressoras/Impressoras-de-fun%C3%A7%C3%A3o-%C3%BAnica/Epson-L/Epson-L120/s/SPT_C11CD76201", "https://ftp.epson.com/latin/drivers/inkjet/L120_L121_X64_260_LA.exe", "https://ftp.epson.com/latin/drivers/inkjet/L120_L121_X86_260_LA.exe"],
+      ["L375", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L375/s/SPT_C11CE92301", "https://ftp.epson.com/latin/drivers/inkjet/L375_Lite_LA.exe"],
+      ["L380", "Multifuncional", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L380/s/SPT_C11CF43301", "https://ftp.epson.com/latin/drivers/inkjet/L380_Win_Lite_1.0APS_FD.exe"],
+      ["L396", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L396/s/SPT_C11CG50301", "https://ftp.epson.com/latin/drivers/inkjet/L396_Lite_LA.exe"],
+      ["L805", "Fotográfica Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-de-fun%C3%A7%C3%A3o-%C3%BAnica/Epson-L/Epson-L805/s/SPT_C11CE86301", "https://ftp.epson.com/latin/drivers/Impresoras/L805/L805_Win_Lite_1.0APS_FD.exe"],
+      ["L1110", "Impressora USB", "https://www.epson.eu/en_EU/support/sc/epson-l1110/s/s1716", ""],
+      ["L3160", "Multifuncional Wi-Fi", "https://www.epson.eu/en_EU/support/sc/epson-l3160/s/s1714", "https://ftp.epson.com/latin/drivers/inkjet/L3160_Lite_LA.exe"],
+      ["L3251", "Multifuncional Wi-Fi", "https://epson.com.br/c/Epson-L3251/s/SPT_C11CJ67302", "https://ftp.epson.com/latin/drivers/inkjet/L3250_L3251_Lite_LA.exe"],
+      ["L4150", "Multifuncional Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L4150/s/SPT_C11CG25301", "https://ftp.epson.com/latin/drivers/inkjet/L4150_Lite_LA.exe"],
+      ["L5290", "Multifuncional Wi-Fi com fax", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L5290/s/SPT_C11CJ65301", "https://ftp.epson.com/latin/drivers/inkjet/L5290_Lite_LA.exe"],
+      ["L6161", "Multifuncional duplex com rede", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L6161/s/SPT_C11CG21301", "https://ftp.epson.com/latin/drivers/inkjet/L6161_Lite_LA.exe"],
+      ["L6171", "Multifuncional Wi-Fi duplex", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L6171/s/SPT_C11CG20301", "https://ftp.epson.com/latin/drivers/inkjet/L6171_Lite_LA.exe"],
+      ["L14150", "Multifuncional A3 Wi-Fi", "https://epson.com.br/Suporte/Impressoras/Impressoras-multifuncionais/Epson-L/Epson-L14150/s/SPT_C11CH96301", "https://ftp.epson.com/latin/drivers/inkjet/L14150_Lite_LA.exe"]
     ];
     var lista = document.getElementById("lista-drv");
     var busca = document.getElementById("busca-drv");
@@ -404,7 +404,10 @@
         if (t && m[0].indexOf(t) < 0) return;
         var oficial = m[2] !== "";
         html += '<div class="drv"><b>' + m[0] + '</b><span>' + (m[1] || "Pesquisar no suporte Epson") + '</span>';
-        if (m[3] && m[3] !== " ") {
+        if (m[4]) {
+          html += '<a class="drv-bt" href="' + m[3] + '">Baixar driver (Windows 64 bits)</a>';
+          html += '<a class="drv-bt" href="' + m[4] + '">Baixar driver (Windows 32 bits)</a>';
+        } else if (m[3]) {
           html += '<a class="drv-bt" href="' + m[3] + '">Baixar instalador (Windows)</a>';
         }
         html += '<a class="drv-lk" href="' + (oficial ? m[2] : "https://epson.com.br/suporte") + '">' +
