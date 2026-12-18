@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.14"
+VERSAO = "3.15"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",

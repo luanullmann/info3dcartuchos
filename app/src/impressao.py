@@ -77,15 +77,25 @@ def _powershell(script: str, timeout: int = 60) -> str:
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", arq],
-            capture_output=True, text=True, timeout=timeout, creationflags=SEM_JANELA)
+            capture_output=True, timeout=timeout, creationflags=SEM_JANELA)
     finally:
         try:
             os.remove(arq)
         except OSError:
             pass
+    # Lê em bytes e decodifica aqui: em modo texto o Python usa cp1252 e um nome
+    # de aparelho com acento (ex.: "Áudio") quebrava a leitura e vinha None.
+    def _txt(b):
+        if not b:
+            return ""
+        try:
+            return b.decode("utf-8")
+        except UnicodeDecodeError:
+            return b.decode("cp1252", "replace")
+    saida, erro = _txt(r.stdout), _txt(r.stderr)
     if r.returncode != 0:
-        raise RuntimeError((r.stderr or r.stdout or "Falha no PowerShell").strip()[-600:])
-    return r.stdout
+        raise RuntimeError((erro or saida or "Falha no PowerShell").strip()[-600:])
+    return saida
 
 
 def listar_impressoras() -> tuple[list[str], str | None]:
