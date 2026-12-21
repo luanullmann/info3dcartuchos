@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import struct
 import sys
 from typing import Callable, Optional
 
@@ -812,8 +813,12 @@ def niveis_limpeza(modelo: Optional[str]) -> Optional[dict]:
     return None
 
 
-def limpeza_fabrica(imp, nivel: int) -> str:
-    """Manda o comando de limpeza/carga da própria Epson (ação 0x84)."""
+def limpeza_fabrica(imp, nivel: int, reserva: Optional[bytes] = None) -> str:
+    """Manda o comando de limpeza/carga da própria Epson (ação 0x84).
+
+    reserva: trabalho de impressão para mandar pela USB se a impressora
+    responder NA (como o WIC/EWR fazem). Devolve "OK", "SEM_RESPOSTA" ou
+    "DADOS_USB" (foi pelo caminho de reserva)."""
     rk = (getattr(imp, "parm", None) or {}).get("read_key")
     if not rk:
         raise RuntimeError("Esse modelo não tem a chave de leitura no banco; "
@@ -830,6 +835,11 @@ def limpeza_fabrica(imp, nivel: int) -> str:
             txt += val
     if ":84:OK" in txt:
         return "OK"
+    if ":84:NA" in txt and reserva and not getattr(imp, "hostname", None):
+        log.info("A impressora respondeu NA ao 0x84; mandando como dados de impressão (igual ao WIC).")
+        fechar(imp)  # solta a sessão D4 antes de escrever na porta
+        enviar_dados_usb(reserva)
+        return "DADOS_USB"
     if ":84:NA" in txt:
         raise RuntimeError("A impressora recusou esse nível de limpeza (resposta NA). "
                            "Use outro nível ou a limpeza pelo driver.")
@@ -838,3 +848,71 @@ def limpeza_fabrica(imp, nivel: int) -> str:
                            "Confira o modelo escolhido.")
     # Sem resposta clara: algumas impressoras executam mesmo assim.
     return "SEM_RESPOSTA"
+
+
+# --------------------------------------------------------------------------
+# Limpeza / Ink charge como "dados de impressão" (o caminho do WIC/EWR)
+# --------------------------------------------------------------------------
+# Quando a impressora responde NA ao comando de fábrica 0x84, ou o byte do
+# Ink charge do modelo não é conhecido (a base do Epson Waste Reset lista
+# 0xFF para a L3210/L3250 = "não usar"), o comando vai como trabalho de
+# impressão direto na porta USBPRINT: modo remoto da Epson, comando "CH"
+# (limpeza do cabeçote; bit 0x10 = power clean / Ink charge). Mesmo formato
+# do Epson Waste Reset (src/protocol/remote_mode.cpp, Apache-2.0).
+_SAIR_MODO_PACOTE = bytes([0x00, 0x00, 0x00, 0x1B, 0x01]) + b"@EJL 1284.4\n@EJL     \n"
+_ENTRA_REMOTO = b"\x1b@\x1b(R\x08\x00\x00REMOTE1"
+_SAI_REMOTO = b"\x1b\x00\x00\x00"
+
+
+def _cmd_remoto(a: str, b: str, params: bytes) -> bytes:
+    return a.encode() + b.encode() + struct.pack("<H", len(params)) + params
+
+
+def _trabalho_remoto(*comandos: bytes) -> bytes:
+    return (_SAIR_MODO_PACOTE + _ENTRA_REMOTO + b"".join(comandos) + _SAI_REMOTO
+            + _ENTRA_REMOTO + _cmd_remoto("J", "E", b"\x00") + _SAI_REMOTO)
+
+
+def trabalho_limpeza(power: bool = False) -> bytes:
+    """Limpeza do próprio firmware (nível normal); power=True é o Ink charge."""
+    return _trabalho_remoto(_cmd_remoto("C", "H", bytes([0x00, 0x10 if power else 0x00])))
+
+
+def trabalho_fabrica(read_key, acao: int, payload: bytes) -> bytes:
+    """O comando de fábrica (ex.: 0x84 + nível) dentro de um trabalho de impressão."""
+    corpo = bytes([read_key[0], read_key[1], acao, ~acao & 0xFF,
+                   ((acao >> 1) & 0x7F) | ((acao << 7) & 0x80)]) + bytes(payload)
+    return _SAIR_MODO_PACOTE + b"\x1b@\x1b|\x00" + struct.pack("<H", len(corpo)) + corpo
+
+
+def enviar_dados_usb(dados: bytes) -> str:
+    """Escreve os bytes direto na porta USBPRINT da Epson (sem spooler).
+    Devolve a porta usada."""
+    if sys.platform != "win32":
+        raise RuntimeError("Mandar dados direto pela USB só funciona no Windows.")
+    from epson_usb.backends.usbprint_win import WindowsUsbPrintTransport
+    caminhos = [c for c in [usb_escolhida.get("device")] + caminhos_usb() if c]
+    erros = []
+    for caminho in dict.fromkeys(caminhos):
+        t = WindowsUsbPrintTransport(caminho)
+        try:
+            t.open()
+        except Exception as exc:  # noqa: BLE001
+            erros.append(_resumo_erro(exc))
+            continue
+        try:
+            t.write(dados, 10000)
+            try:
+                t.read(1024, 300)  # algumas respondem à saída do modo pacote
+            except Exception:  # noqa: BLE001
+                pass
+            log.info("Enviei %d bytes de dados de impressão pela porta %s", len(dados), caminho[-60:])
+            return caminho
+        finally:
+            t.close()
+    raise RuntimeError("Não consegui abrir a porta USB da impressora para mandar o comando.\n"
+                       + "\n".join(erros[:3]))
+
+
+def ink_charge_usb() -> str:
+    return enviar_dados_usb(trabalho_limpeza(power=True))
