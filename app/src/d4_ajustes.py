@@ -173,7 +173,28 @@ def aplicar() -> None:
             _guarda("descartado", lixo)
         self._buf = b""
 
+    def _fill(self, timeout_ms):
+        """Espera dados de verdade até o prazo.
+
+        No Windows, o ReadFile do USBPRINT volta NA HORA com 0 bytes quando a
+        impressora ainda não mandou nada (não fica esperando). A biblioteca
+        tratava esse 0 como "acabou o tempo" e desistia em menos de 1 ms; a
+        resposta chegava logo depois e era jogada fora. Aqui a gente tenta de
+        novo até o prazo acabar."""
+        prazo = time.monotonic() + max(timeout_ms, 1) / 1000.0
+        while True:
+            resta = int((prazo - time.monotonic()) * 1000)
+            if resta <= 0:
+                return False
+            chunk = self.transport.read(self.timeouts.read_max, resta)
+            if chunk:
+                self._trace("<raw", chunk)
+                self._buf += chunk
+                return True
+            time.sleep(0.01)
+
     D4Session.drain = drain
+    D4Session._fill = _fill
     D4Session.__init__ = __init__
     D4Session._open_channel = _open_channel
     D4Session.close = close
