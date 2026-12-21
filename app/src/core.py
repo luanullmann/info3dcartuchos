@@ -214,6 +214,9 @@ def criar_impressora(modelo: Optional[str], conexao: str,
                      **usb_kwargs):
     extra = carregar_modelos_extra()
     if conexao == USB:
+        if "device" not in usb_kwargs and usb_escolhida.get("device"):
+            # porta USB que respondeu no Detectar (Windows: MI_00/MI_01...)
+            usb_kwargs["device"] = usb_escolhida["device"]
         cls = _epc.enable_usb_transport()
         if not hasattr(cls, "usb_describe"):
             raise RuntimeError(
@@ -347,40 +350,95 @@ def modelo_pelo_windows() -> Optional[str]:
 
 # Último erro de comunicação pelo USB (para mostrar ao técnico).
 ultimo_erro: dict = {"usb": None}
+# Porta USB (caminho do Windows) que respondeu; usada nas leituras seguintes.
+usb_escolhida: dict = {"device": None}
 
 
 def _respondeu_usb() -> bool:
     return ultimo_erro.get("respondeu", False)
 
 
+def _resumo_erro(exc: Exception) -> str:
+    txt = str(exc) or repr(exc)
+    return txt.splitlines()[0][:300]
+
+
+def caminhos_usb() -> list[str]:
+    """Portas USBPRINT da Epson no Windows (cada interface MI_00/MI_01 é uma).
+    A biblioteca abre a primeira que o Windows deixa abrir, mas nem toda
+    interface responde: na L3251/L3250 é só a MI_01. Aqui a gente testa uma a uma."""
+    if sys.platform != "win32":
+        return []
+    try:
+        from epson_usb.backends.usbprint_win import device_paths
+        return list(device_paths())
+    except Exception as exc:  # noqa: BLE001
+        log.info("Não consegui listar as portas USB da Epson: %s", exc)
+        return []
+
+
+def _pergunta_modelo(imp, tentativas: int) -> Optional[str]:
+    """Manda o comando 'di' e devolve o texto do modelo (ou None)."""
+    for _ in range(tentativas):
+        try:
+            di = imp.get_device_identification()
+            if di:
+                ultimo_erro["respondeu"] = True
+            if di and di.get("Model"):
+                return di["Model"][0]
+        except Exception as exc:  # noqa: BLE001
+            log.debug("di falhou: %s", exc)
+            ultimo_erro["usb"] = _resumo_erro(exc)
+    return None
+
+
 def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
     """Pergunta à impressora qual é o modelo."""
+    nome = None
     if conexao == USB:
-        ultimo_erro.update(usb=None, respondeu=False)
-    imp = criar_impressora(None, conexao, ip)
-    try:
-        nome = None
-        for _tentativa in range(2 if conexao == USB else 1):
-            try:
-                di = imp.get_device_identification()
-                if di:
-                    ultimo_erro["respondeu"] = True
-                if di and di.get("Model"):
-                    nome = di["Model"][0]
+        ultimo_erro.update(usb=None, respondeu=False, portas=[])
+        usb_escolhida["device"] = None
+        imp = criar_impressora(None, conexao, ip)
+        try:
+            nome = _pergunta_modelo(imp, 2)
+        finally:
+            fechar(imp)
+        if not ultimo_erro["respondeu"]:
+            # a porta automática não respondeu: testa cada interface USB
+            for caminho in caminhos_usb():
+                curto = caminho[:80]
+                try:
+                    imp = criar_impressora(None, conexao, ip, device=caminho)
+                except Exception as exc:  # noqa: BLE001
+                    ultimo_erro["portas"].append(f"{curto}: {_resumo_erro(exc)}")
+                    continue
+                antes = ultimo_erro.get("usb")
+                try:
+                    nome = _pergunta_modelo(imp, 1)
+                finally:
+                    fechar(imp)
+                if ultimo_erro["respondeu"]:
+                    usb_escolhida["device"] = caminho
+                    ultimo_erro["usb"] = None
+                    log.info("A impressora respondeu na porta USB %s", curto)
                     break
-            except Exception as exc:  # noqa: BLE001
-                log.debug("di falhou: %s", exc)
-                ultimo_erro["usb"] = str(exc).splitlines()[0] if str(exc) else repr(exc)
-        if not nome and conexao == WIFI:
-            try:
-                nome = imp.get_snmp_info("Model").get("Model")
-            except Exception as exc:  # noqa: BLE001
-                log.debug("snmp Model falhou: %s", exc)
-        if nome:
-            log.info("A impressora se identificou como %r", nome)
-            return modelo_do_texto(nome) or normaliza_nome_modelo(nome)
-    finally:
-        fechar(imp)
+                ultimo_erro["portas"].append(f"{curto}: {ultimo_erro.get('usb') or antes or 'sem resposta'}")
+            for linha in ultimo_erro["portas"]:
+                log.info("  porta USB %s", linha)
+    else:
+        imp = criar_impressora(None, conexao, ip)
+        try:
+            nome = _pergunta_modelo(imp, 1)
+            if not nome:
+                try:
+                    nome = imp.get_snmp_info("Model").get("Model")
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("snmp Model falhou: %s", exc)
+        finally:
+            fechar(imp)
+    if nome:
+        log.info("A impressora se identificou como %r", nome)
+        return modelo_do_texto(nome) or normaliza_nome_modelo(nome)
     # di não respondeu (comum em EcoTank no USB): tenta pelo aparelho plugado no Windows
     if conexao == USB:
         return modelo_pelo_windows()

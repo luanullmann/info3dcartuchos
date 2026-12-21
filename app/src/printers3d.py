@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.15"
+VERSAO = "3.16"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",
@@ -1212,8 +1212,15 @@ class App(tk.Tk):
                          "• Desligue e ligue a impressora e clique em 'Ler contadores'.")
                 self.lb_info.configure(text=aviso)
                 self.escreve("⚠ " + aviso)
+                detalhe = core.ultimo_erro.get("usb") or "sem resposta"
+                portas = core.ultimo_erro.get("portas") or []
+                tecnico = f"\n\nDetalhe técnico (mande print desta janela):\nUSB: {detalhe}"
+                if portas:
+                    tecnico += f"\nPortas testadas ({len(portas)}):\n" + "\n".join(
+                        "• " + p[-110:] for p in portas[:6])
+                self.escreve(tecnico.strip())
                 if not silencioso:
-                    messagebox.showwarning("Detectar", aviso)
+                    messagebox.showwarning("Detectar", aviso + tecnico)
             elif r.get("modelo"):
                 self.lb_info.configure(text=f"{r['modelo']} encontrada. Clique em 'Ler contadores'.")
             else:
