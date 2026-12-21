@@ -16,7 +16,9 @@ Aqui:
 from __future__ import annotations
 
 import logging
+import os
 import struct
+import time
 from collections import deque
 
 log = logging.getLogger("reset_epson")
@@ -26,7 +28,14 @@ _CLOSE_CHANNEL = 0x02
 _EXIT = 0x08
 
 # últimos pacotes da conversa (para o técnico mandar no print)
-rastro: deque = deque(maxlen=24)
+rastro: deque = deque(maxlen=200)
+_t0 = [time.monotonic()]
+
+# A L3210 (XH14L4) responde ao D4, mas devagar: no rastro da 3.17 a resposta
+# do CloseChannel chegou depois de mais de 3 s, e o 1º Init passou dos 2,5 s
+# que a biblioteca espera. Tempos maiores (ms), usados quando ninguém pediu outros.
+TEMPOS = dict(drain_ms=300, enter_ms=5000, init_ms=8000, open_ms=10000,
+              credit_ms=5000, credit_ack_ms=4000, reply_ms=6000)
 
 _aplicado = False
 
@@ -36,10 +45,17 @@ def _hex(dados) -> str:
         b = bytes(dados)
     except Exception:  # noqa: BLE001
         return str(dados)[:80]
-    return b[:24].hex(" ") + (" …" if len(b) > 24 else "")
+    return b[:64].hex(" ") + (" …" if len(b) > 64 else "")
+
+
+def zera_rastro() -> None:
+    rastro.clear()
+    _t0[0] = time.monotonic()
 
 
 def _guarda(direcao, evento) -> None:
+    ms = int((time.monotonic() - _t0[0]) * 1000)
+    direcao = f"{ms}ms {direcao}"
     payload = getattr(evento, "payload", evento)
     if isinstance(payload, (bytes, bytearray)):
         rastro.append(f"{direcao} {_hex(payload)}")
@@ -51,6 +67,17 @@ def _guarda(direcao, evento) -> None:
 
 def resumo_rastro() -> str:
     return " | ".join(rastro)
+
+
+def salvar_rastro(pasta: str) -> str:
+    """Grava a conversa inteira em usb-rastro.txt e devolve o caminho."""
+    caminho = os.path.join(pasta, "usb-rastro.txt")
+    try:
+        with open(caminho, "w", encoding="utf-8") as f:
+            f.write("\n".join(rastro) + "\n")
+    except OSError:
+        return ""
+    return caminho
 
 
 def aplicar() -> None:
@@ -72,7 +99,10 @@ def aplicar() -> None:
     orig_close = D4Session.close
 
     def __init__(self, *args, **kwargs):
+        pediu_tempos = kwargs.get("timeouts") is not None or len(args) > 1
         orig_init(self, *args, **kwargs)
+        if not pediu_tempos:
+            self.timeouts = d4.Timeouts(**TEMPOS)
         anterior = self.trace
 
         def trace(direcao, evento):
@@ -132,6 +162,18 @@ def aplicar() -> None:
                 log.debug("D4 Exit: %s", exc)
         return orig_close(self)
 
+
+    def drain(self, ms=None):
+        # igual ao original, mas anota o que foi jogado fora
+        ms = self.timeouts.drain_ms if ms is None else ms
+        while True:
+            lixo = self.transport.read(self.timeouts.read_max, ms)
+            if not lixo:
+                break
+            _guarda("descartado", lixo)
+        self._buf = b""
+
+    D4Session.drain = drain
     D4Session.__init__ = __init__
     D4Session._open_channel = _open_channel
     D4Session.close = close

@@ -398,16 +398,16 @@ def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
     """Pergunta à impressora qual é o modelo."""
     nome = None
     if conexao == USB:
-        ultimo_erro.update(usb=None, respondeu=False, portas=[])
+        ultimo_erro.update(usb=None, respondeu=False, portas=[], rastro_arquivo=None)
         try:
             import d4_ajustes
-            d4_ajustes.rastro.clear()
+            d4_ajustes.zera_rastro()
         except Exception:  # noqa: BLE001
             pass
         usb_escolhida["device"] = None
         imp = criar_impressora(None, conexao, ip)
         try:
-            nome = _pergunta_modelo(imp, 2)
+            nome = _pergunta_modelo(imp, 1)
         finally:
             fechar(imp)
         if not ultimo_erro["respondeu"]:
@@ -433,6 +433,12 @@ def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
                 ultimo_erro["portas"].append(f"{curto}: {ultimo_erro.get('usb') or antes or 'sem resposta'}")
             for linha in ultimo_erro["portas"]:
                 log.info("  porta USB %s", linha)
+            if not ultimo_erro["respondeu"]:
+                try:
+                    import d4_ajustes
+                    ultimo_erro["rastro_arquivo"] = d4_ajustes.salvar_rastro(pasta_dados())
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("rastro: %s", exc)
     else:
         imp = criar_impressora(None, conexao, ip)
         try:
