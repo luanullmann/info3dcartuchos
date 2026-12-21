@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.19"
+VERSAO = "3.20"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",
@@ -560,22 +560,31 @@ class App(tk.Tk):
         if self.nivel_fab.get() not in vals:
             self.nivel_fab.set("Normal" if "Normal" in vals else vals[0])
         carga = ("Ink charge confirmado para esse modelo." if n.get("charge") is not None else
-                 "Ink charge: o byte desse modelo ainda não é confirmado; o botão oferece a limpeza Forte de fábrica, a mais pesada conhecida.")
+                 "Ink charge: vai pelo cabo USB como trabalho de impressão, igual ao WIC.")
         self.lb_nivel.configure(text="Níveis: " + ", ".join(vals) + ". " + carga)
         return n
 
-    def _rodar_fabrica(self, titulo, byte):
+    def _rodar_fabrica(self, titulo, byte, reserva=None):
         p = self._parametros()
         if not p:
             return
         con, ip, modelo = p
 
         def fim(r):
-            if r == "OK":
+            if r == "DADOS_USB":
+                self.escreve(f"✔ {titulo}: a impressora recusou o comando de fábrica (NA), então mandei "
+                             "pelo caminho do WIC (trabalho de impressão na USB). Ela deve começar em segundos.")
+            elif r == "OK":
                 self.escreve(f"✔ {titulo}: a impressora aceitou e começou. Espere ela parar (luz para de piscar) antes de outro comando.")
             else:
                 self.escreve(f"• {titulo}: comando enviado, a impressora não confirmou. Veja se ela começou a limpar.")
-        self.executar(titulo, lambda: self._com_impressora(lambda imp: core.limpeza_fabrica(imp, byte), modelo, con, ip), fim)
+        def reserva_pronta(imp):
+            if callable(reserva):
+                rk = (getattr(imp, "parm", None) or {}).get("read_key")
+                return reserva(rk)
+            return reserva
+        self.executar(titulo, lambda: self._com_impressora(
+            lambda imp: core.limpeza_fabrica(imp, byte, reserva_pronta(imp)), modelo, con, ip), fim)
 
     def limpeza_fabrica(self):
         n = self._atualiza_niveis()
@@ -588,7 +597,10 @@ class App(tk.Tk):
         if nivel == "Forte" and not messagebox.askyesno(
                 "Limpeza forte", "A limpeza Forte gasta bastante tinta e enche a almofada.\nContinuar?"):
             return
-        self._rodar_fabrica(f"Limpeza de fábrica ({nivel})", byte)
+        chave = inv[nivel]
+        reserva = (core.trabalho_limpeza(False) if chave == "normal" else
+                   (lambda rk: core.trabalho_fabrica(rk, 0x84, bytes([byte])) if rk else None))
+        self._rodar_fabrica(f"Limpeza de fábrica ({nivel})", byte, reserva)
 
     def ink_charge(self):
         n = self._atualiza_niveis()
@@ -601,19 +613,23 @@ class App(tk.Tk):
                  "• impressora ligada e parada, sem papel atolado.\n\n")
         if n.get("charge") is not None:
             if messagebox.askyesno("Ink charge", aviso + "Fazer o Ink charge agora?"):
-                self._rodar_fabrica("Ink charge (carga de tinta)", n["charge"])
+                self._rodar_fabrica("Ink charge (carga de tinta)", n["charge"],
+                                    core.trabalho_limpeza(power=True))
             return
-        forte = (n.get("clean") or {}).get("strong")
-        if forte is None:
-            messagebox.showinfo("Ink charge", "O Ink charge desse modelo ainda não é conhecido. "
-                                "Use a 'Carga de tinta' pelo driver Epson.")
+        # Byte do Ink charge desconhecido (a maioria, inclusive L3210/L3250):
+        # vai como o WIC/EWR fazem, um trabalho de impressão "CH" com o bit de
+        # power clean, direto na porta USB.
+        if self.conexao.get() != core.USB:
+            messagebox.showinfo("Ink charge", "Para esse modelo o Ink charge vai pelo cabo USB. "
+                                "Marque 'Cabo USB' e tente de novo.")
             return
-        if messagebox.askyesno(
-                "Ink charge",
-                "O byte exato do Ink charge desse modelo ainda não foi confirmado (o WIC não divulga). "
-                "O mais pesado que é conhecido é a limpeza Forte de fábrica, que nessa família é o nível "
-                f"máximo ({forte}).\n\n" + aviso + "Fazer a limpeza Forte de fábrica agora?"):
-            self._rodar_fabrica("Limpeza Forte de fábrica (no lugar do Ink charge)", forte)
+        if not messagebox.askyesno("Ink charge", aviso + "Fazer o Ink charge agora (pelo cabo USB)?"):
+            return
+
+        def fim(_porta):
+            self.escreve("✔ Ink charge enviado pela USB (igual ao WIC). A impressora deve começar em "
+                         "segundos e leva alguns minutos; espere a luz parar de piscar.")
+        self.executar("Ink charge (carga de tinta)", core.ink_charge_usb, fim)
 
     def carga_tinta_driver(self):
         if self.conexao.get() != core.USB or not self.imp_nome_m.get().strip():
