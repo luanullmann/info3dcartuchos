@@ -36,7 +36,7 @@ except ImportError:
     Image = ImageTk = None
 
 NOME = "Printer's 3D Utility"
-VERSAO = "3.17"
+VERSAO = "3.18"
 
 COR = {
     "acento": "#2563eb", "acento2": "#1e40af",
@@ -1217,7 +1217,10 @@ class App(tk.Tk):
                 tecnico = f"\n\nDetalhe técnico (mande print desta janela):\nUSB: {detalhe}"
                 if portas:
                     tecnico += f"\nPortas testadas ({len(portas)}):\n" + "\n".join(
-                        "• " + p[:700] for p in portas[:6])
+                        "• " + p[:500] for p in portas[:6])
+                arq = core.ultimo_erro.get("rastro_arquivo")
+                if arq:
+                    tecnico += f"\n\nConversa completa salva em:\n{arq}"
                 self.escreve(tecnico.strip())
                 if not silencioso:
                     messagebox.showwarning("Detectar", aviso + tecnico)
