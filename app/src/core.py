@@ -217,6 +217,8 @@ def criar_impressora(modelo: Optional[str], conexao: str,
         if "device" not in usb_kwargs and usb_escolhida.get("device"):
             # porta USB que respondeu no Detectar (Windows: MI_00/MI_01...)
             usb_kwargs["device"] = usb_escolhida["device"]
+        import d4_ajustes
+        d4_ajustes.aplicar()
         cls = _epc.enable_usb_transport()
         if not hasattr(cls, "usb_describe"):
             raise RuntimeError(
@@ -360,7 +362,7 @@ def _respondeu_usb() -> bool:
 
 def _resumo_erro(exc: Exception) -> str:
     txt = str(exc) or repr(exc)
-    return txt.splitlines()[0][:300]
+    return txt.splitlines()[0][:700]
 
 
 def caminhos_usb() -> list[str]:
@@ -397,6 +399,11 @@ def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
     nome = None
     if conexao == USB:
         ultimo_erro.update(usb=None, respondeu=False, portas=[])
+        try:
+            import d4_ajustes
+            d4_ajustes.rastro.clear()
+        except Exception:  # noqa: BLE001
+            pass
         usb_escolhida["device"] = None
         imp = criar_impressora(None, conexao, ip)
         try:
@@ -406,7 +413,8 @@ def detectar_modelo(conexao: str, ip: Optional[str] = None) -> Optional[str]:
         if not ultimo_erro["respondeu"]:
             # a porta automática não respondeu: testa cada interface USB
             for caminho in caminhos_usb():
-                curto = caminho[:80]
+                m = re.search(r"mi_0\d", caminho, re.I)
+                curto = m.group(0).lower() if m else caminho[-40:]
                 try:
                     imp = criar_impressora(None, conexao, ip, device=caminho)
                 except Exception as exc:  # noqa: BLE001
